@@ -4791,3 +4791,23 @@ four, failing on the code-point version.
 
 - **Lesson**: **a format change is tested at its edges, and zero is the first.** Every new account
   meets it before any other value.
+
+## A footer jump blamed on a slow session, 29 November 2026
+
+- **Issue**: measuring the 1.14.1 landing frames, two of twenty mobile Lighthouse runs scored CLS
+  0.44, both from the footer. The backlog and ADR 057's amendment explained it as a slow session:
+  the landing page awaits one behind `app/(marketing)/loading.tsx`, so on a slow response the
+  skeleton would paint and a phone's first screen would show the footer under it. Two runs, one of
+  them a cold start, made a plausible story. The release review fetched the page instead: five
+  responses from a warm local server, each under 20 ms, and every one carries the skeleton and the
+  footer, with the page in a hidden block that React's `$RC(` script swaps in at the end. The jump
+  is paint timing, at any session speed, and desktops shift as often as phones: with the CPU slowed
+  4×, 7 of 15 loads at 1280×900 and at 1024×768.
+
+- **Fix**: the skeleton is at least a screen tall (`min-h-dvh`), so the footer starts below the
+  first screen and the swap moves nothing a reader sees: 0 of 15 at each size in the review's
+  comparison, and 0 of 15 again here with the CPU slowed 6×, against 4 and 5 before. The backlog and
+  the ADR now say what the response says.
+
+- **Lesson**: **read the bytes before explaining the timing.** One request would have shown the
+  skeleton in a response that took 20 ms, and the slow-session story could not have survived it.

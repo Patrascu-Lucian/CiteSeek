@@ -10,7 +10,13 @@ import { pageShell } from "@/components/ui/page-shell";
  */
 export default function MarketingLoading() {
   return (
-    <main id="main" className={pageShell("3xl", "py-20")} aria-busy="true">
+    // At least a screen tall: every response carries it, and a shorter one puts
+    // the footer on screen for the swap to move.
+    <main
+      id="main"
+      className={pageShell("3xl", "min-h-dvh py-20")}
+      aria-busy="true"
+    >
       <p role="status" className="sr-only">
         Loading…
       </p>

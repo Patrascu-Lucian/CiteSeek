@@ -258,7 +258,7 @@ export function Landing({
                 className="hidden dark:block"
               />
               <figcaption className="text-muted-foreground mt-3 text-sm">
-                The demo workspace, with a citation opened from an answer.
+                The source panel, opened from a citation in the demo workspace.
               </figcaption>
             </figure>
 
