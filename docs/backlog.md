@@ -4156,3 +4156,22 @@ demo after a refusal.
 **Known and accepted:** the embedding-phase wrapper labels a database error raised inside that phase
 as `embedding_unavailable`, whose copy hedges with "usually"; and the unwrap joins a lowercase list
 written one item per line without bullets.
+
+## The landing page's footer can jump on a phone, 29 November 2026
+
+Found by the 1.14.1 measurement of the landing frames (ADR 057's amendment). Two of twenty mobile
+Lighthouse runs against local production builds, one on each build and so not the frames, scored CLS
+0.44, and both name the footer. The landing page awaits the session (`getActor()`) inside
+`app/(marketing)/loading.tsx`, whose skeleton is a heading, a line and two buttons. When the session
+is slow, the shell streams with that skeleton and the footer paints under it, inside a phone's first
+screen; the page arriving pushes it down. One of the two runs was the first request to a cold server;
+the other fetched 12.1 KiB more than the runs around it.
+
+It is ADR 045's guest-workspace finding on a route that ADR did not measure: a skeleton shorter than
+its page shifts only where the page is short enough for the footer to show, and this skeleton is. The
+earlier entry's "locally the Suspense boundary resolves before first paint" holds on a warm server,
+which is most runs and not all.
+
+**What would close it:** a skeleton as tall as the hero, or measuring whether this boundary earns its
+place, as ADR 045 did for the workspace's. Either is judged on a deployed Lighthouse run, the guard
+the earlier entry names, because a warm local server shows the shift rarely.
