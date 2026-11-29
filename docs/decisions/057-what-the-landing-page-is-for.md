@@ -145,3 +145,8 @@ interleaved, in the dark palette that headless Chrome takes from the machine:
   those runs. Both name the footer, which `app/(marketing)/loading.tsx` lets paint inside a phone's
   viewport before the page streams in. It predates this change, so it is in the backlog rather than
   here.
+
+  **Corrected on 29 November 2026,** before the tag. The skeleton is in every response, with the
+  page in a hidden block that React swaps in, so the footer jumps whenever the browser paints before
+  the swap: at any session speed, and on desktop sizes too, as the release review measured. 1.14.1
+  makes the skeleton a screen tall, which keeps the footer off the first screen (backlog).

@@ -23,7 +23,7 @@ offsets forward, and clicking `[1]` opens the source document scrolled to that e
 with the text highlighted. If the stored quote no longer matches the document, the panel says
 so rather than highlighting the wrong paragraph.
 
-<a href="docs/images/source.png"><img src="docs/images/source.png" width="620" alt="The source panel open on the cited passage, highlighted, with its page number"></a>
+<a href="docs/images/source.png"><img src="docs/images/source.png" width="620" alt="The source panel quoting the answer's sentence above the cited passage, highlighted, with its page number"></a>
 
 The part worth stealing is the guarantee underneath it. **When nothing retrieved clears the
 relevance floor, no answer is generated** — the route returns a refusal it wrote itself. A
@@ -97,7 +97,7 @@ shaped the product rather than the toolchain.
 ## Mistakes worth reading
 
 The decisions above are the ones that worked. [`docs/code-review-notes.md`](docs/code-review-notes.md)
-is the other half — 188 entries of _issue found → fix → lesson_, written when review caught a bug, a
+is the other half — 189 entries of _issue found → fix → lesson_, written when review caught a bug, a
 wrong assumption, or a better approach. Not all of them are the tooling's.
 
 Four that show the shape of it:
@@ -792,7 +792,7 @@ Playwright smoke suite all gate every pull request, and run again on each push t
 
 | Layer       | Count | What it covers                                                                                                |
 | ----------- | ----- | ------------------------------------------------------------------------------------------------------------- |
-| Unit        | 1366  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
+| Unit        | 1367  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
 | Integration | 258   | Real Postgres: ingestion, retrieval, chat, plan caps under concurrency, conversation ownership, cascades      |
 | E2E         | 198   | Guest flow, route protection, ask → stream → cite → source panel, capacity states, plan caps, local mode, axe |
 | Model       | 3     | The real transformers.js rather than a mock: load, stream, abort. Runs when local mode changes                |

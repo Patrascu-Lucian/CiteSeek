@@ -398,6 +398,17 @@ describe("each frame's declared size", () => {
     }
   });
 
+  it("takes the desktop frame from 640px, at the slot's width", () => {
+    // Neither attribute changes a size, so the checks above pass without them.
+    for (const { desktop } of frames()) {
+      expect(desktop).toHaveAttribute("media", "(min-width: 640px)");
+      expect(desktop).toHaveAttribute(
+        "sizes",
+        "(min-width: 1024px) 35rem, 36rem",
+      );
+    }
+  });
+
   it("is the clip the capture script takes", () => {
     // Red on a change to either side, not after the next `pnpm demo:shots`.
     const script = readFileSync(
