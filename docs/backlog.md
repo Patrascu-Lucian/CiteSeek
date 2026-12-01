@@ -4213,3 +4213,9 @@ header's theme switch showing System in the README shots.
 wide in a column of almost 1000; end the clip between two lines, or fade it, so the bottom line is
 not sliced; shoot the phone frame at 3× for the phones that are; and let the figure link to `/demo`,
 since its close button and highlight look tappable.
+
+↳ **Declined, 1 December 2026: centering the desktop frame between 640 and 1023px.** Previewed at
+768 and 900px. Left-aligned, the frame shares its left edge with the heading, its caption and the
+first step, and at 900px it ends within 8px of the third step's column. Centered, it lines up with
+nothing, and at 768px it sits about 70px in from the heading, which reads as a misalignment rather
+than a choice.
