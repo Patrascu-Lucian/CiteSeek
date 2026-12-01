@@ -1,9 +1,11 @@
-import Image from "next/image";
+import { getImageProps, type StaticImageData } from "next/image";
 import Link from "next/link";
 import { FileText, MessageSquareQuote, ShieldCheck } from "lucide-react";
 
-import sourceLight from "@/docs/images/source.png";
-import sourceDark from "@/docs/images/dark.png";
+import desktopLight from "@/docs/images/landing-desktop.png";
+import desktopDark from "@/docs/images/landing-desktop-dark.png";
+import phoneLight from "@/docs/images/landing-phone.png";
+import phoneDark from "@/docs/images/landing-phone-dark.png";
 
 import { HeroGraphic } from "@/components/marketing/hero-graphic";
 import { Button } from "@/components/ui/button";
@@ -22,17 +24,59 @@ import { pageShell } from "@/components/ui/page-shell";
  * pulls in Auth.js, neither of which React Testing Library can render. */
 
 /* Written down because under Vitest the loader returns a URL string, not the
-   object next/image reads dimensions from. */
-const SHOT = {
-  width: 1280,
-  height: 960,
+   object next/image reads dimensions from. CSS pixels: `pnpm demo:shots` clips
+   the panel at these and writes them at 2×. */
+const DESKTOP_FRAME = {
+  width: 576,
+  height: 432,
   // Measured at 35.1rem from lg: three fifths of the shell after its gutters
-  // and the column gap. 38rem, three fifths of the whole shell, over-fetched at 2x.
-  sizes: "(min-width: 1024px) 35rem, 100vw",
+  // and the column gap. Below lg the frame stops at its own width.
+  sizes: "(min-width: 1024px) 35rem, 36rem",
 } as const;
 
-const SHOT_ALT =
-  "The source panel open beside a cited answer, with the cited passage highlighted and its page number shown";
+const PHONE_FRAME = { width: 390, height: 488, sizes: "100vw" } as const;
+
+const FRAME_ALT =
+  "The source panel for citation 1: the sentence from the answer it supports, then the passage it cites, highlighted, with its page number";
+
+function Frame({
+  desktop,
+  phone,
+  className,
+}: {
+  desktop: StaticImageData;
+  phone: StaticImageData;
+  className: string;
+}) {
+  const { srcSet } = getImageProps({
+    src: desktop,
+    alt: FRAME_ALT,
+    ...DESKTOP_FRAME,
+  }).props;
+  const { props } = getImageProps({
+    src: phone,
+    alt: FRAME_ALT,
+    ...PHONE_FRAME,
+  });
+
+  return (
+    <picture className={className}>
+      {/* A source's own width and height, so each frame reserves its own ratio. */}
+      <source
+        media="(min-width: 640px)"
+        srcSet={srcSet}
+        sizes={DESKTOP_FRAME.sizes}
+        width={DESKTOP_FRAME.width}
+        height={DESKTOP_FRAME.height}
+      />
+      <img
+        {...props}
+        alt={FRAME_ALT}
+        className="border-border/60 rounded-lg border"
+      />
+    </picture>
+  );
+}
 
 /* Each figure is checked against a committed report by `landing.test.tsx`.
    Recall is at three passages, not the eight where it reads 1.00: precision
@@ -203,21 +247,18 @@ export function Landing({
                 out of the accessibility tree, and describing only the light one
                 left a dark-themed reader with nothing. Both from
                 `pnpm demo:shots`. */}
-              <Image
-                src={sourceLight}
-                {...SHOT}
-                alt={SHOT_ALT}
-                className="border-border/60 rounded-lg border dark:hidden"
+              <Frame
+                desktop={desktopLight}
+                phone={phoneLight}
+                className="block dark:hidden"
               />
-              <Image
-                src={sourceDark}
-                {...SHOT}
-                alt={SHOT_ALT}
-                className="border-border/60 hidden rounded-lg border dark:block"
+              <Frame
+                desktop={desktopDark}
+                phone={phoneDark}
+                className="hidden dark:block"
               />
               <figcaption className="text-muted-foreground mt-3 text-sm">
-                The demo workspace: an answer, its numbered markers, and the
-                passage one of them opens.
+                The source panel, opened from a citation in the demo workspace.
               </figcaption>
             </figure>
 

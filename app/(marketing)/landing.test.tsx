@@ -160,7 +160,7 @@ describe("Landing", () => {
 
     expect(shots).toHaveLength(2);
     for (const shot of shots) {
-      expect(shot).toHaveAccessibleName(/source panel open/i);
+      expect(shot).toHaveAccessibleName(/source panel for citation 1/i);
     }
   });
 
@@ -339,7 +339,7 @@ describe("the invitation at the foot", () => {
   });
 });
 
-describe("the screenshot's declared size", () => {
+describe("each frame's declared size", () => {
   /* `next/image` reads these from the static import in a build; under Vitest the
      loader returns a URL string, so the page states them by hand. A pair that
      does not match the file stretches the picture and reserves the wrong box. */
@@ -354,37 +354,82 @@ describe("the screenshot's declared size", () => {
     return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
   };
 
-  it("is the size of the files, in both palettes", () => {
-    const light = dimensionsOf("source.png");
-    expect(dimensionsOf("dark.png")).toEqual(light);
-
-    const { container } = render(<Landing {...anonymous} />);
-    const declared = [...container.querySelectorAll("img")].map((img) => ({
-      width: Number(img.getAttribute("width")),
-      height: Number(img.getAttribute("height")),
-    }));
-
-    expect(declared).toEqual([light, light]);
+  const declared = (element: Element) => ({
+    width: Number(element.getAttribute("width")),
+    height: Number(element.getAttribute("height")),
   });
 
-  it("is the viewport the capture script shoots at", () => {
-    // `page.screenshot()` takes the viewport at scale 1, so this is what the
-    // next `pnpm demo:shots` writes — red on the change, not after a re-shoot.
+  const frames = () => {
+    const { container } = render(<Landing {...anonymous} />);
+
+    return [...container.querySelectorAll("picture")].map((picture) => ({
+      desktop: picture.querySelector("source")!,
+      phone: picture.querySelector("img")!,
+    }));
+  };
+
+  it("is the same in both palettes", () => {
+    expect(dimensionsOf("landing-desktop-dark.png")).toEqual(
+      dimensionsOf("landing-desktop.png"),
+    );
+    expect(dimensionsOf("landing-phone-dark.png")).toEqual(
+      dimensionsOf("landing-phone.png"),
+    );
+  });
+
+  it("is half the size of its own file, which is shot at 2×", () => {
+    const elements = frames().flatMap(({ desktop, phone }) => [desktop, phone]);
+
+    expect(elements).toHaveLength(4);
+
+    for (const element of elements) {
+      // The loader's URLs carry the file each one was given.
+      const file = /landing-(?:desktop|phone)(?:-dark)?\.png/.exec(
+        decodeURIComponent(element.getAttribute("srcset") ?? ""),
+      )?.[0];
+
+      expect(file, "a frame whose file this cannot name").toBeDefined();
+
+      const { width, height } = dimensionsOf(file!);
+      expect(declared(element)).toEqual({
+        width: width / 2,
+        height: height / 2,
+      });
+    }
+  });
+
+  it("takes the desktop frame from 640px, at the slot's width", () => {
+    // Neither attribute changes a size, so the checks above pass without them.
+    for (const { desktop } of frames()) {
+      expect(desktop).toHaveAttribute("media", "(min-width: 640px)");
+      expect(desktop).toHaveAttribute(
+        "sizes",
+        "(min-width: 1024px) 35rem, 36rem",
+      );
+    }
+  });
+
+  it("is the clip the capture script takes", () => {
+    // Red on a change to either side, not after the next `pnpm demo:shots`.
     const script = readFileSync(
       join(root, "scripts", "build-readme-shots.mts"),
       "utf8",
     );
-    const viewport = /const VIEWPORT = \{ width: (\d+), height: (\d+) \}/.exec(
-      script,
-    );
+    const clip = (name: string) => {
+      const literal = new RegExp(
+        `const ${name} = \\{ width: (\\d+), height: (\\d+) \\}`,
+      ).exec(script);
 
-    expect(
-      viewport,
-      "no VIEWPORT literal in the capture script",
-    ).not.toBeNull();
-    expect({
-      width: Number(viewport![1]),
-      height: Number(viewport![2]),
-    }).toEqual(dimensionsOf("source.png"));
+      expect(
+        literal,
+        `no ${name} literal in the capture script`,
+      ).not.toBeNull();
+      return { width: Number(literal![1]), height: Number(literal![2]) };
+    };
+
+    for (const { desktop, phone } of frames()) {
+      expect(declared(desktop)).toEqual(clip("LANDING_DESKTOP"));
+      expect(declared(phone)).toEqual(clip("LANDING_PHONE"));
+    }
   });
 });

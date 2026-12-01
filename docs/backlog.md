@@ -4156,3 +4156,60 @@ demo after a refusal.
 **Known and accepted:** the embedding-phase wrapper labels a database error raised inside that phase
 as `embedding_unavailable`, whose copy hedges with "usually"; and the unwrap joins a lowercase list
 written one item per line without bullets.
+
+## The landing page's footer can jump on a phone, 29 November 2026
+
+Found by the 1.14.1 measurement of the landing frames (ADR 057's amendment). Two of twenty mobile
+Lighthouse runs against local production builds, one on each build and so not the frames, scored CLS
+0.44, and both name the footer. The landing page awaits the session (`getActor()`) inside
+`app/(marketing)/loading.tsx`, whose skeleton is a heading, a line and two buttons. When the session
+is slow, the shell streams with that skeleton and the footer paints under it, inside a phone's first
+screen; the page arriving pushes it down. One of the two runs was the first request to a cold server;
+the other fetched 12.1 KiB more than the runs around it.
+
+It is ADR 045's guest-workspace finding on a route that ADR did not measure: a skeleton shorter than
+its page shifts only where the page is short enough for the footer to show, and this skeleton is. The
+earlier entry's "locally the Suspense boundary resolves before first paint" holds on a warm server,
+which is most runs and not all.
+
+**What would close it:** a skeleton as tall as the hero, or measuring whether this boundary earns its
+place, as ADR 045 did for the workspace's. Either is judged on a deployed Lighthouse run, the guard
+the earlier entry names, because a warm local server shows the shift rarely.
+
+↳ **Fixed in 1.14.1, and the cause above is wrong: it is paint timing, not a slow session.** The
+release review fetched five responses from a warm local server, each under 20 ms, and every one
+carries the skeleton and the footer, with the page in a hidden block that React's `$RC(` script
+swaps in at the end. So the footer jumps whenever the browser paints before that script runs, at
+any session speed, and on desktop sizes as much as on phones: with the CPU slowed 4×, 7 of 15 loads
+shifted at 1280×900 and at 1024×768, worst CLS 0.24 and 0.28. The skeleton is now at least a screen
+tall (`min-h-dvh`), so the swap moves the footer from one place below the first screen to another:
+0 of 15 at each size in the same comparison, and 0 of 15 again here with the CPU slowed 6×, against
+4 and 5 of 15 before. Still open: whether the boundary earns its place. The hero's heading, the
+largest paint in every run, sits in the hidden block until the swap, so removing the boundary might
+bring the largest paint forward. Not measured.
+
+## What the 1.14.1 release review parked, 29 November 2026
+
+The release review of 1.14.1 found nothing blocking. Its one item for before the tag, the footer
+jump above, went in with two captions and a test for the frame's breakpoint. These did not:
+
+**Every landing frame shows the known mid-sentence break.** "…the payroll cut-off, which is the" /
+"18th of each month…" is the case this file leaves open, a line that continues with a digit, and
+every visitor to the landing page now meets it. The highlight also starts mid-sentence, because the
+passage does. Cheapest first: reshoot with a question whose passages have no line continuing with a
+digit or a currency sign (the hotel question's hold both known cases); or write the rule, joining a
+break before a digit or a currency sign when the previous line ends mid-sentence and the next is not
+list syntax, which the golden heading test guards and which changes on purpose the test that keeps
+"£150 a night" after "2. Two"; or keep it, as an honest picture of the product.
+
+**The light and dark frames quote different sentences**, because each palette's pass asks the
+question again and the model words its answer differently. At the next reshoot: one context per
+pixel density with the theme cookie set to `system`, switching palettes with
+`page.emulateMedia({ colorScheme })`, since the `system` theme leaves the palette to
+`prefers-color-scheme` (`lib/theme/theme.ts`). That also halves the questions, at the cost of the
+header's theme switch showing System in the README shots.
+
+**Ideas from the same review:** center the desktop frame between 640 and 1023px, where it is 576px
+wide in a column of almost 1000; end the clip between two lines, or fade it, so the bottom line is
+not sliced; shoot the phone frame at 3× for the phones that are; and let the figure link to `/demo`,
+since its close button and highlight look tappable.

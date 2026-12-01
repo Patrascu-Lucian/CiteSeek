@@ -108,3 +108,45 @@ And what the page deliberately does not claim:
 - **What would reopen this:** real traffic, which would make conversion measurable and a funnel
   honest; a testimonial that is actually given; or a corpus where a quoted figure stops holding, in
   which case the test says so first.
+
+## Amendment, 29 November 2026: the panel alone, at the size it was shot
+
+The figure was the whole 1280×960 window drawn in a 35rem slot, at 44% of its size, so the claim it
+illustrates was in text too small to read. From 1.14.1 it is two frames of the source panel alone,
+written by `pnpm demo:shots` at 2×: 576×432 for a wide screen, drawn at 97% in the slot and at its
+own size below `lg`, and 390×488 for a phone, at about 91%. A `<picture>` built with
+`getImageProps()` switches between them at 640px, and each `<source>` declares its own size, so
+neither aspect ratio moves the layout.
+
+The panel is alone because at 1280px the answer's markers sit under it: no clip a reader can still
+read holds both. What the marker claimed stays in the frame, since the panel quotes the answer's
+sentence above the passage. So "the source panel open beside a cited answer" above describes the
+figure before 1.14.1.
+
+Measured on two local production builds served side by side, Lighthouse 12.8.2, five runs each,
+interleaved, in the dark palette that headless Chrome takes from the machine:
+
+| Landing, local, median   | Mobile, before | Mobile, after | Desktop, before | Desktop, after |
+| ------------------------ | -------------- | ------------- | --------------- | -------------- |
+| Performance              | 94 (61–94)     | 94 (73–94)    | 100             | 100            |
+| Largest contentful paint | 3.08 s         | 3.07 s        | 0.67 s          | 0.66 s         |
+| Total blocking time      | 49 ms          | 45 ms         | 0 ms            | 0 ms           |
+| Cumulative layout shift  | 0              | 0             | 0               | 0              |
+| The figure's image       | 46.2 KiB       | 63.0 KiB      | 34.9 KiB        | 41.7 KiB       |
+| Page weight              | 344.7 KiB      | 355.8 KiB     | 333.5 KiB       | 334.4 KiB      |
+
+- **Only bytes move.** The largest paint is the hero's heading in all twenty runs, so neither frame
+  is on the critical path; I had expected the phone frame to become the phone's largest paint, and
+  it does not. At the same width it weighs 16.9 KiB more than the window it replaces, a taller
+  picture of denser text, and the page stops loading next/image's client component, a 6.1 KiB
+  script, now that it renders a plain `<img>`. That leaves it 11.1 KiB heavier on a phone and
+  1.0 KiB on a desktop.
+- **Two mobile runs measured CLS 0.44, one on each side**, and the two low scores in the ranges are
+  those runs. Both name the footer, which `app/(marketing)/loading.tsx` lets paint inside a phone's
+  viewport before the page streams in. It predates this change, so it is in the backlog rather than
+  here.
+
+  **Corrected on 29 November 2026,** before the tag. The skeleton is in every response, with the
+  page in a hidden block that React swaps in, so the footer jumps whenever the browser paints before
+  the swap: at any session speed, and on desktop sizes too, as the release review measured. 1.14.1
+  makes the skeleton a screen tall, which keeps the footer off the first screen (backlog).
