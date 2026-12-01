@@ -35,7 +35,7 @@ minimumReleaseAgeExclude: []
 # six advisories. Both targets were already installed elsewhere in the tree, so
 # this deduplicates rather than introducing anything.
 overrides:
-  postcss: ^8.5.25
+  postcss: ^8.5.34
   esbuild: ^0.28.1
   # sharp was already here via next, so this collapses two copies into one. The
   # floor follows its bundled decoders: 0.35.4 for libheif (GHSA-2jg2-4ch7-h545,
