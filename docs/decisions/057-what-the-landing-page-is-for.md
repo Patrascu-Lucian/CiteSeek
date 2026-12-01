@@ -123,6 +123,13 @@ read holds both. What the marker claimed stays in the frame, since the panel quo
 sentence above the passage. So "the source panel open beside a cited answer" above describes the
 figure before 1.14.1.
 
+**Corrected on 1 December 2026.** Two statements above were wrong. "About 91%" came from a
+screenshot taken in a desktop browser context, which kept a 10px scrollbar gutter that a phone does
+not have: on a 390px-wide phone the frame is drawn at 366px, 94%. And the answer's markers do not
+always sit under the panel; in 1.14.1's own README frame one sits just beside it. The panel is alone
+because a clip that also took in the answer would be about 1,130px wide, drawn at under half its
+size.
+
 Measured on two local production builds served side by side, Lighthouse 12.8.2, five runs each,
 interleaved, in the dark palette that headless Chrome takes from the machine:
 
