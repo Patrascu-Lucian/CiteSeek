@@ -143,6 +143,27 @@ describe("the minimatch override", () => {
   });
 });
 
+/* Affected below 6.0.7, and from 7.0.0 below 7.1.0 (GHSA-ghv9-86vm-4v8m). */
+const crossSpawnVersions = [
+  ...lockfile.matchAll(/^ {2}cross-spawn@(\d+\.\d+\.\d+):/gm),
+].map((match) => match[1]!);
+
+describe("the cross-spawn override", () => {
+  it("finds the versions it checks, rather than passing on an empty list", () => {
+    expect(crossSpawnVersions.length).toBeGreaterThan(0);
+  });
+
+  it("leaves no copy in the range the batch-file advisory affects", () => {
+    const below = (version: string, bound: string) =>
+      version.localeCompare(bound, undefined, { numeric: true }) < 0;
+    const affected = (version: string) =>
+      below(version, "6.0.7") ||
+      (!below(version, "7.0.0") && below(version, "7.1.0"));
+
+    expect(crossSpawnVersions.filter(affected)).toEqual([]);
+  });
+});
+
 /* An advisory floor and a dedupe at once: a second copy above the floor passes
    every floor check, which is how #472 brought back two of each unnoticed. So
    every package `overrides` names has to resolve to one version, read from the
