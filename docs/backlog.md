@@ -4138,6 +4138,10 @@ a link's markdown, backticks and a heading's `#`. The fix: segment a same-length
 single newline not followed by list or heading syntax is a space, and strip links, backticks and
 heading marks in `plainText`. The model seldom hard-wraps prose, which is why it waited.
 
+↳ **Done in 1.15.0.** `claimAt` segments a copy in which a soft line break is a space, keeping
+the breaks around a heading, before a list item and at a blank line, and `plainText` drops a
+link's markdown, backticks and heading marks.
+
 **Two highlight tests can no longer fail because of the unwrap.** "Reassembles into exactly the
 original document" and "highlights exactly what the chunker recorded" use inputs with no single
 newline before a lowercase letter. Run the second on the extracted handbook, and assert
