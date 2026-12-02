@@ -35,7 +35,7 @@ minimumReleaseAgeExclude: []
 # six advisories. Both targets were already installed elsewhere in the tree, so
 # this deduplicates rather than introducing anything.
 overrides:
-  postcss: ^8.5.25
+  postcss: ^8.5.34
   esbuild: ^0.28.1
   # sharp was already here via next, so this collapses two copies into one. The
   # floor follows its bundled decoders: 0.35.4 for libheif (GHSA-2jg2-4ch7-h545,
@@ -66,3 +66,13 @@ overrides:
   # `server.fs.allow` served, and a cross-origin script. Vitest starts no dev
   # server outside UI or browser mode, so the floor is hygiene, not exposure.
   vite: ^8.1.6
+  # Dev only: Stryker 10.1.1 pins minimatch 10, which GHSA-g3hv-75wg-m249
+  # affects below 11.0.1. Scoped to it: eslint's 3.x copies sit below the
+  # range, and 11 is not the API they were written against. shadcn's copy was
+  # cleared by shadcn 4.23.1, not by this; the lockfile test covers both.
+  "@stryker-mutator/core>minimatch": ^11.0.1
+  # Command injection on Windows through batch files (GHSA-ghv9-86vm-4v8m),
+  # fixed in 7.1.0. Only the affected 7.0.x requests, so a dependent on 8.x is
+  # not held back; the lockfile test also covers 6.x. In production only
+  # through @ai-sdk/mcp, which the app never imports and no deploy traces.
+  "cross-spawn@>=7.0.0 <7.1.0": ^7.1.0

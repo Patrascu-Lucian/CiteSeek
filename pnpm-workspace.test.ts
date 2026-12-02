@@ -123,6 +123,47 @@ describe("the qs override", () => {
   });
 });
 
+/* Affected >=7.0.0 <11.0.1 (GHSA-g3hv-75wg-m249). Scoped to Stryker, so not one
+   copy: eslint keeps its 3.x, below the range. */
+const minimatchVersions = [
+  ...lockfile.matchAll(/^ {2}minimatch@(\d+\.\d+\.\d+):/gm),
+].map((match) => match[1]!);
+
+describe("the minimatch override", () => {
+  it("finds the versions it checks, rather than passing on an empty list", () => {
+    expect(minimatchVersions.length).toBeGreaterThan(0);
+  });
+
+  it("leaves no copy in the range the globparts advisory affects", () => {
+    const affected = (version: string) =>
+      version.localeCompare("7.0.0", undefined, { numeric: true }) >= 0 &&
+      version.localeCompare("11.0.1", undefined, { numeric: true }) < 0;
+
+    expect(minimatchVersions.filter(affected)).toEqual([]);
+  });
+});
+
+/* Affected below 6.0.7, and from 7.0.0 below 7.1.0 (GHSA-ghv9-86vm-4v8m). */
+const crossSpawnVersions = [
+  ...lockfile.matchAll(/^ {2}cross-spawn@(\d+\.\d+\.\d+):/gm),
+].map((match) => match[1]!);
+
+describe("the cross-spawn override", () => {
+  it("finds the versions it checks, rather than passing on an empty list", () => {
+    expect(crossSpawnVersions.length).toBeGreaterThan(0);
+  });
+
+  it("leaves no copy in the range the batch-file advisory affects", () => {
+    const below = (version: string, bound: string) =>
+      version.localeCompare(bound, undefined, { numeric: true }) < 0;
+    const affected = (version: string) =>
+      below(version, "6.0.7") ||
+      (!below(version, "7.0.0") && below(version, "7.1.0"));
+
+    expect(crossSpawnVersions.filter(affected)).toEqual([]);
+  });
+});
+
 /* An advisory floor and a dedupe at once: a second copy above the floor passes
    every floor check, which is how #472 brought back two of each unnoticed. So
    every package `overrides` names has to resolve to one version, read from the
