@@ -232,6 +232,7 @@ describe("claimAt", () => {
 
   it("gives a run on an indented line to the sentence above it", () => {
     expect(claimAt("- Leave is 25 days.\n  [1]", 0)).toBe("Leave is 25 days.");
+    expect(claimAt("Leave is 25 days.\n\n  [1]", 0)).toBe("Leave is 25 days.");
   });
 
   it("counts a grouped run once", () => {
@@ -274,6 +275,76 @@ describe("claimAt", () => {
   it("keeps a dash that is not a list item's", () => {
     expect(claimAt("-5 degrees is the low [1].", 0)).toBe(
       "-5 degrees is the low.",
+    );
+  });
+
+  it("keeps a sentence the answer breaks across lines whole", () => {
+    expect(
+      claimAt("The deposit is protected\nwithin 30 days of receipt [1].", 0),
+    ).toBe("The deposit is protected within 30 days of receipt.");
+  });
+
+  it("keeps a heading and a paragraph to their own lines", () => {
+    // Breaks the page renders too, so they are not joined like a soft wrap.
+    expect(claimAt("## Leave\nLeave is 25 days [1].", 0)).toBe(
+      "Leave is 25 days.",
+    );
+    expect(claimAt("Leave is 25 days [1]\n## Carry-over", 0)).toBe(
+      "Leave is 25 days",
+    );
+    expect(claimAt("Leave is 25 days\n\nCarry-over is 5 [1].", 0)).toBe(
+      "Carry-over is 5.",
+    );
+    expect(claimAt("Leave is 25 days\n  \nCarry-over is 5 [1].", 0)).toBe(
+      "Carry-over is 5.",
+    );
+  });
+
+  it("joins a line that only looks like a heading or a list item", () => {
+    expect(
+      [
+        "Room # 12 is free\nfrom noon [1].",
+        "C# is used\nfor the tooling [1].",
+        "#1 priority is\nsafety [1].",
+        "Hotels cost\n£180 - £240 a night [1].",
+        "Leave applies to\nfull- and part-time staff [1].",
+      ].map((text) => claimAt(text, 0)),
+    ).toEqual([
+      "Room # 12 is free from noon.",
+      "C# is used for the tooling.",
+      "#1 priority is safety.",
+      "Hotels cost £180 - £240 a night.",
+      "Leave applies to full- and part-time staff.",
+    ]);
+  });
+
+  it("returns a link as its text", () => {
+    expect(
+      claimAt(
+        "See [the leave policy](https://example.com/leave) for the rest [1].",
+        0,
+      ),
+    ).toBe("See the leave policy for the rest.");
+  });
+
+  it("drops inline code's backticks", () => {
+    expect(claimAt("Set `MAX_DAYS` to 25 in the form [1].", 0)).toBe(
+      "Set MAX_DAYS to 25 in the form.",
+    );
+  });
+
+  it("drops a heading's marks", () => {
+    expect(claimAt("## Leave is 25 days [1]\nMore follows.", 0)).toBe(
+      "Leave is 25 days",
+    );
+  });
+
+  it("leaves an abbreviation and a quoted sentence whole", () => {
+    expect(
+      claimAt("Claims over £500, e.g. a laptop, need approval [1].", 0),
+    ).toBe("Claims over £500, e.g. a laptop, need approval.");
+    expect(claimAt('The handbook says "Receipts are required." [1]', 0)).toBe(
+      'The handbook says "Receipts are required."',
     );
   });
 
