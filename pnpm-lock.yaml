@@ -13,7 +13,7 @@ overrides:
   adm-zip: ^0.6.1
   vite: ^8.1.6
   '@stryker-mutator/core>minimatch': ^11.0.1
-  cross-spawn: ^7.1.0
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.0
 
 importers:
 

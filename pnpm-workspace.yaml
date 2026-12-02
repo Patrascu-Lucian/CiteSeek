@@ -68,9 +68,11 @@ overrides:
   vite: ^8.1.6
   # Dev only: Stryker 10.1.1 pins minimatch 10, which GHSA-g3hv-75wg-m249
   # affects below 11.0.1. Scoped to it: eslint's 3.x copies sit below the
-  # range, and 11 is not the API they were written against.
+  # range, and 11 is not the API they were written against. shadcn's copy was
+  # cleared by shadcn 4.23.1, not by this; the lockfile test covers both.
   "@stryker-mutator/core>minimatch": ^11.0.1
-  # Command injection on Windows through batch files, fixed in 7.1.0
-  # (GHSA-ghv9-86vm-4v8m). One copy and a minor bump: the app spawns nothing,
-  # its tooling does.
-  cross-spawn: ^7.1.0
+  # Command injection on Windows through batch files (GHSA-ghv9-86vm-4v8m),
+  # fixed in 7.1.0. Only the affected 7.0.x requests, so a dependent on 8.x is
+  # not held back; the lockfile test also covers 6.x. In production only
+  # through @ai-sdk/mcp, which the app never imports and no deploy traces.
+  "cross-spawn@>=7.0.0 <7.1.0": ^7.1.0

@@ -4219,3 +4219,15 @@ since its close button and highlight look tappable.
 first step, and at 900px it ends within 8px of the third step's column. Centered, it lines up with
 nothing, and at 768px it sits about 70px in from the heading, which reads as a misalignment rather
 than a choice.
+
+## What the 1.14.2 release review left for later, 1 December 2026
+
+**The Stryker minimatch override has an exit.** `"@stryker-mutator/core>minimatch"` exists because
+Stryker 10.1.1, still its latest release, pins minimatch `~10.2.4`. When a Stryker release allows
+11.0.1 or later, delete the override; the minimatch lockfile test still fails if an affected copy
+comes back.
+
+**`measure-lighthouse.mts` quotes its own arguments for a Windows shell**, the escaping cross-spawn
+7.1.0 just replaced. It is safe while its inputs are this server's `/demo` redirect and temporary
+paths. If it ever takes a URL from elsewhere, reject `"`, `%`, `!` and line breaks in it, or run
+Lighthouse's CLI with `node` instead of `npx.cmd`.
