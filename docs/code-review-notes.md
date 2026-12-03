@@ -4811,3 +4811,23 @@ four, failing on the code-point version.
 
 - **Lesson**: **read the bytes before explaining the timing.** One request would have shown the
   skeleton in a response that took 20 ms, and the slow-session story could not have survived it.
+
+## A claim the panel showed and did not say, 3 December 2026
+
+- **Issue**: 1.14.0 put the sentence a citation came from at the top of the source panel, as a
+  blockquote under "Cited as [1] · page 2". The release review found that a screen reader hears the
+  line when the panel opens, but not the sentence: Radix describes a dialog by its `Description`,
+  and the blockquote sat outside it. Starting the fix, the tooling read the panel's
+  `aria-describedby={undefined}`, there since its first commit, as removing the description, and
+  concluded the dialog had none, which the review contradicted. Radix Dialog 1.3.1's source settled
+  it: the content is described by the ids it is passed, then its `Description`'s, so the prop
+  removes nothing.
+
+- **Fix**: the panel owns both ids. The line is a plain paragraph with the same classes, and the
+  dialog is described by it, then the sentence. The obvious fix, passing only the sentence's id,
+  announces "Expenses are paid in 30 days. Cited as [1] · page 3", since Radix lists its own id
+  last. A unit test and the E2E citation flow in Chromium pin the order, and both failed on the old
+  panel.
+
+- **Lesson**: **an opt-out is checked in the installed library, not read from its name.** This one
+  had stopped doing anything, and the code still read as if it did.

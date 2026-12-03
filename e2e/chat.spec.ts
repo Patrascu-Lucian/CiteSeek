@@ -91,6 +91,9 @@ test.describe("asking a question", () => {
         "According to the retrieved passage, this is a grounded answer.",
       ),
     ).toBeVisible();
+    await expect(panel).toHaveAccessibleDescription(
+      /^Cited as \[1\].* According to the retrieved passage, this is a grounded answer\.$/,
+    );
 
     // The invariant, end to end and on screen: the highlighted region is the
     // passage the answer was grounded in, sliced out of the stored document by

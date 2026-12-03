@@ -219,6 +219,45 @@ describe("SourcePanel — heading and dismissal", () => {
     ).toBeInTheDocument();
   });
 
+  it("is described by the marker, then the sentence, as they are shown", async () => {
+    loaded();
+    renderPanel({
+      target: {
+        kind: "citation",
+        source: source(),
+        claim: "Expenses are paid in 30 days.",
+      },
+    });
+
+    expect(await screen.findByRole("dialog")).toHaveAccessibleDescription(
+      "Cited as [1] · page 3 Expenses are paid in 30 days.",
+    );
+  });
+
+  it("is described by the marker alone when there is no sentence", async () => {
+    loaded();
+    renderPanel();
+
+    expect(await screen.findByRole("dialog")).toHaveAccessibleDescription(
+      "Cited as [1] · page 3",
+    );
+  });
+
+  it("is described as the full text when opened from the list", async () => {
+    loaded();
+    renderPanel({
+      target: {
+        kind: "document",
+        documentId: "doc-1",
+        filename: "handbook.pdf",
+      },
+    });
+
+    expect(await screen.findByRole("dialog")).toHaveAccessibleDescription(
+      "The full text, as it was extracted",
+    );
+  });
+
   it("quotes nothing when the sentence could not be found", async () => {
     loaded();
     renderPanel();
