@@ -29,10 +29,10 @@ the panel exists to prevent, so it ships only on evidence.
 `pnpm eval:answers --support` measures two things, at the shipped eight passages and with the
 oracle, over three runs, and writes `eval/support.md`:
 
-- **Support per claim.** A claim is the sentence a run of markers sits in. Its figures (`figuresIn`:
-  digit runs, with a currency sign before them or a percent sign or ordinal suffix after) are
-  **held** when each appears, edge-aware, in a passage the run cites; **missed**, with the figures
-  not found; or **none to check**, when the claim has no figure.
+- **Support per claim.** A claim is the sentence a linked run of markers sits in. Its figures
+  (`figuresIn`: digit runs, with a currency sign before them or a percent sign or ordinal suffix
+  after) are **held** when each appears, edge-aware, in a passage the sentence cites; **missed**,
+  with the figures not found; or **none to check**, when the claim has no figure.
 - **The closest sentence's hit rate.** For each pair of a claim and a cited passage that holds the
   answer, `closestSentence` runs on the passage as the panel shows it. It is a **hit** when the
   sentence it picks overlaps the golden quote.

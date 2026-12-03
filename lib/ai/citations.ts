@@ -107,9 +107,9 @@ export function citedMarkers(
   return distinct(markersIn(text), sources, true);
 }
 
-/** Every marker written, in the runs `linkCitationMarkers` recognises — defined
+/** Every marker written, in the runs `linkCitationMarkers` recognizes — defined
  * once so the readings here cannot come to disagree about what a marker is. */
-function runsIn(text: string): number[][] {
+export function runsIn(text: string): number[][] {
   return [...text.matchAll(GROUPED_MARKER)].map((match) =>
     (match[0].match(MARKER_NUMBER) ?? []).map(Number),
   );

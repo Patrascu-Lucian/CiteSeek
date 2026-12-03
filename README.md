@@ -686,6 +686,7 @@ Run by hand, never in CI, output committed:
 pnpm eval:retrieval    # retrieval quality against eval/golden-set.ts (needs a real key)
 pnpm eval:answers      # Gemini's answers by passage count, or by size with --chunk= (--fake is free)
 pnpm eval:answers --conversation # the same questions asked mid-conversation (--rule7=candidate for a verdict)
+pnpm eval:answers --support # whether the passage a sentence cites holds it, and the closest sentence (ADR 065)
 pnpm eval:refusals     # what the model writes for questions the floor lets through (--rule7=candidate beside it)
 pnpm eval:local        # the local embedder's recall, in Node, no provider
 pnpm eval:local-answers # what the local model answers, in Node on the CPU
