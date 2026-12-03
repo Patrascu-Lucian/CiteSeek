@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cites, grounds } from "./scoring";
+import { cites, figuresIn, grounds, heldBy } from "./scoring";
 
 describe("grounds", () => {
   it("does not read a value out of a longer number", () => {
@@ -50,5 +50,50 @@ describe("cites", () => {
 
   it("finds nothing in an uncited answer", () => {
     expect(cites("The press develops 90 kilonewtons.", 8)).toBe(false);
+  });
+});
+
+describe("figuresIn", () => {
+  it("reads each figure once, with its sign or suffix", () => {
+    expect(
+      figuresIn(
+        "Hotels are capped at £180 outside London and £240 in it, on the 18th.",
+      ),
+    ).toEqual(["£180", "£240", "18th"]);
+    expect(
+      figuresIn("Within 30 days, 30 days at most, or 5% of 3.5k."),
+    ).toEqual(["30", "5%", "3.5"]);
+  });
+
+  it("keeps the figure out of a compound, and the thousands together", () => {
+    expect(figuresIn("The 60-day window covers £1,500.")).toEqual([
+      "60",
+      "£1,500",
+    ]);
+  });
+
+  it("finds no figure in number words", () => {
+    expect(figuresIn("Leave is twenty-eight days.")).toEqual([]);
+  });
+});
+
+describe("heldBy", () => {
+  const passages = [
+    "Hotel bookings are capped at £180 per night.",
+    "A 25% discount applies to every 20000 staff.",
+  ];
+
+  it("holds a figure that any cited passage carries", () => {
+    expect(heldBy(["£180", "180", "25%"], passages)).toEqual({
+      held: ["£180", "180", "25%"],
+      missed: [],
+    });
+  });
+
+  it("misses a figure read out of a longer one", () => {
+    expect(heldBy(["5%", "2000", "£240"], passages)).toEqual({
+      held: [],
+      missed: ["5%", "2000", "£240"],
+    });
   });
 });
