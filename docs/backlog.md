@@ -4247,3 +4247,15 @@ per claim in the golden set, and a rule committed before that run.
 
 **Revisit if** the whole-passage highlight proves hard to use: a reader who cannot find the line in
 a long passage.
+
+## Three gaps in the scoring tests, 4 December 2026
+
+A one-off mutation run over `eval/scoring.ts`, which `pnpm test:mutation` does not cover, left seven
+survivors, all in code older than 1.15.0. **The test named "ignores case" does not test case**: it
+finds "ISO VG 46" in "USE ISO VG 46 OIL", upper case on both sides, so dropping the `i` flag passes.
+**No wanted string holds a regex character**, so `quoted` could stop escaping and every test would
+pass; "3.5" against "3x5" would fail. **`cites` is not pinned at either end or past nine**: no test
+uses `[1]`, the last marker, or a two-digit one. The other two survivors widen `bounded`'s edge
+tests to any word character, which differs only for a want such as "£180" glued to a letter.
+
+**Revisit if** `eval/scoring.ts` changes again, or before the next paid run that scores with it.

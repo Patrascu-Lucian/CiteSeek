@@ -97,7 +97,7 @@ shaped the product rather than the toolchain.
 ## Mistakes worth reading
 
 The decisions above are the ones that worked. [`docs/code-review-notes.md`](docs/code-review-notes.md)
-is the other half — 191 entries of _issue found → fix → lesson_, written when review caught a bug, a
+is the other half — 192 entries of _issue found → fix → lesson_, written when review caught a bug, a
 wrong assumption, or a better approach. Not all of them are the tooling's.
 
 Four that show the shape of it:
@@ -587,9 +587,10 @@ is unchanged ([ADR 061](docs/decisions/061-a-decline-about-an-earlier-question.m
 
 Whether a cited passage holds the sentence that cites it is measured as well
 ([`eval/support.md`](eval/support.md)). At eight passages, 65 of the 101 claims across three runs
-state a figure, and every figure is in a passage the claim cites: the five the report counts as
-missed are digit runs read out of a code such as E07, which the manual carries whole. Claims with
-no figure go unchecked. The sentence closest to a claim, which the panel could set in bold, landed
+state a figure, and in 60 every figure is in a passage the claim cites. The other five were scored
+on a digit run read out of a code such as E07, which the matcher rightly will not find inside a
+word, so they show nothing either way; the extractor now reads a code whole. Claims with no figure
+go unchecked. The sentence closest to a claim, which the panel could set in bold, landed
 on the golden quote in 74 of 89 pairs (83%), under the 90% fixed before the run, so the panel keeps
 highlighting the whole passage. Every miss was a claim about another fact in that passage, and the
 sentence picked was the one carrying that claim, or half of it: the yardstick, not the pick, fell
@@ -804,7 +805,7 @@ Playwright smoke suite all gate every pull request, and run again on each push t
 
 | Layer       | Count | What it covers                                                                                                |
 | ----------- | ----- | ------------------------------------------------------------------------------------------------------------- |
-| Unit        | 1394  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
+| Unit        | 1396  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
 | Integration | 258   | Real Postgres: ingestion, retrieval, chat, plan caps under concurrency, conversation ownership, cascades      |
 | E2E         | 198   | Guest flow, route protection, ask → stream → cite → source panel, capacity states, plan caps, local mode, axe |
 | Model       | 3     | The real transformers.js rather than a mock: load, stream, abort. Runs when local mode changes                |

@@ -62,7 +62,13 @@ describe("figuresIn", () => {
     ).toEqual(["£180", "£240", "18th"]);
     expect(
       figuresIn("Within 30 days, 30 days at most, or 5% of 3.5k."),
-    ).toEqual(["30", "5%", "3.5"]);
+    ).toEqual(["30", "5%", "3.5k"]);
+  });
+
+  it("reads a code whole, not the digits inside it", () => {
+    expect(
+      figuresIn("Fault E04 stops it, and four M16 bolts take 210 Nm."),
+    ).toEqual(["E04", "M16", "210"]);
   });
 
   it("keeps the figure out of a compound, and the thousands together", () => {
@@ -94,6 +100,18 @@ describe("heldBy", () => {
     expect(heldBy(["5%", "2000", "£240"], passages)).toEqual({
       held: [],
       missed: ["5%", "2000", "£240"],
+    });
+  });
+
+  it("holds a code that the passage carries whole", () => {
+    // The defect that produced it: "07" read out of E07 was missed against a
+    // manual that says E07.
+    const claim = "The press stops at more than 5 bar, shown as code E07.";
+    const passage = "E07 indicates a pressure sensor difference over 5 bar.";
+
+    expect(heldBy(figuresIn(claim), [passage])).toEqual({
+      held: ["5", "E07"],
+      missed: [],
     });
   });
 });
