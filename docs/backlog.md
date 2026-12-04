@@ -4235,3 +4235,15 @@ comes back.
 7.1.0 just replaced. It is safe while its inputs are this server's `/demo` redirect and temporary
 paths. If it ever takes a URL from elsewhere, reject `"`, `%`, `!` and line breaks in it, or run
 Lighthouse's CLI with `node` instead of `npx.cmd`.
+
+## The closest sentence needs a quote per claim, 4 December 2026
+
+**ADR 065 declined the bold closest sentence on a yardstick that judged most of its pairs against
+the wrong quote.** Every claim citing the answering passage formed a pair, and the golden quote
+marks only the answer, so each of the 15 misses at eight passages was a claim about another fact in
+that passage, with the sentence carrying it picked (9) or one of the two it joins (6). Measuring it
+again means pairs only for claims that state the answer (`grounds` on the claim's text), or a quote
+per claim in the golden set, and a rule committed before that run.
+
+**Revisit if** the whole-passage highlight proves hard to use: a reader who cannot find the line in
+a long passage.

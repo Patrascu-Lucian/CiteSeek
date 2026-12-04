@@ -4831,3 +4831,18 @@ four, failing on the code-point version.
 
 - **Lesson**: **an opt-out is checked in the installed library, not read from its name.** This one
   had stopped doing anything, and the code still read as if it did.
+
+## A rule that declined a heuristic its misses support, 4 December 2026
+
+- **Issue**: ADR 065 judged the closest sentence by whether it overlapped the question's golden
+  quote, for every claim that cited the answering passage. The paid run declined the bold highlight
+  at 83% against a 90% bar. Read one by one, each of the 15 misses was a claim about another fact
+  in that passage, and the sentence picked was the one carrying it, or one of the two it joined.
+  The quote marks the answer; the pairs covered every claim.
+
+- **Fix**: the decision stands, because the rule was fixed before the run so that a reading of its
+  misses could not move it. ADR 065 records the misses beside the verdict, and the backlog names the
+  way back: a quote per claim, with a rule committed before its run.
+
+- **Lesson**: **a yardstick judges only the unit it was written for.** A golden quote per question
+  can grade the one claim that answers the question, and nothing else the answer says.

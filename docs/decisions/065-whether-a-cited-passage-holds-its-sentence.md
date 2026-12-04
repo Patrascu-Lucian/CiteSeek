@@ -1,6 +1,8 @@
 # 065 — Whether a cited passage holds its sentence
 
-**Status**: proposed, 2 December 2026.
+**Status**: decided, 4 December 2026: the closest sentence is not set in bold. The method and the
+rule were merged before the run they judge: the rule in #579 and the harness in #580, both on
+3 December, and the run is dated the 4th.
 
 ## Context
 
@@ -50,11 +52,41 @@ eight passages and pooled over the three runs:
 Otherwise it is declined, and the rate and the misses are recorded here. The support rate is
 reported, not gated: a missed figure is a finding about the model, read case by case.
 
+## Result
+
+`eval/support.md`, three runs over a corpus of 25 passages:
+
+| setting    | claims | held | missed | none to check | closest sentence on the quote |
+| ---------- | ------ | ---- | ------ | ------------- | ----------------------------- |
+| 8 passages | 101    | 60   | 5      | 36            | 74 of 89 (83%)                |
+| oracle     | 70     | 56   | 1      | 13            | 67 of 70 (96%)                |
+
+**The closest sentence is not set in bold.** At eight passages it lands on the golden quote in 83%
+of the pairs, under the rule's 90%, and on "What do I get back if you miss a target?" it misses 9
+of 12.
+
+**Every miss is a claim about something other than the answer, and the rule stands anyway.** Each
+of the 15 misses at eight passages is a sentence citing the answering passage for another fact in
+it: "Standard plans do not carry service credits", where the question's quote is "credits 5% of the
+monthly fee". In 9 of them the sentence picked is the one that carries the claim; in the other 6
+the claim joins two of the passage's sentences, and one of the two was picked. No claim that states
+the answer missed, and the oracle's 3 misses are the same kind. So the yardstick failed, not the
+pick: a pair was formed for every claim citing the answering passage, and the golden quote marks
+only the answer. The rule was fixed before the run so that a reading like this one could not move
+it. Measuring again needs a quote per claim, and a rule committed before that run
+(`docs/backlog.md`).
+
+**No figure is unsupported.** The six counted as missed are the extractor's: `figuresIn` read "04",
+"07" and "16" out of the codes E04, E07 and M16, which the manual carries whole, and `heldBy`'s
+edges rightly refuse a digit run inside a word. Read whole, each is held. Claims with no figure are
+36 of 101 at eight passages and 13 of 70 with the oracle: not most, so the judge stays rejected.
+
 ## Consequences
 
 - Claims without a figure go unchecked. If that turns out to be most of them, a judge comes back as
   the option to weigh.
 - A break the unwrap keeps inside a sentence, such as "which is the" before "18th of each month",
   splits it in two, and the closest sentence can be half of it. The report lists such misses; the
-  parked rule for a line that continues with a digit is the fix if they matter.
-- The result and the decision are added here when the run is in.
+  parked rule for a line that continues with a digit is the fix if they matter. None of the run's
+  misses is one.
+- The panel keeps highlighting the whole cited passage, with the claim quoted above it.

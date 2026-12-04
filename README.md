@@ -97,7 +97,7 @@ shaped the product rather than the toolchain.
 ## Mistakes worth reading
 
 The decisions above are the ones that worked. [`docs/code-review-notes.md`](docs/code-review-notes.md)
-is the other half — 190 entries of _issue found → fix → lesson_, written when review caught a bug, a
+is the other half — 191 entries of _issue found → fix → lesson_, written when review caught a bug, a
 wrong assumption, or a better approach. Not all of them are the tooling's.
 
 Four that show the shape of it:
@@ -584,6 +584,17 @@ answer set meets this in 19 of 150 replies that can be checked
 asked in order, open the third by declining the first two in every run, and in two of three it
 then answers correctly. A sentence added to the prompt to prevent it measured worse, so the prompt
 is unchanged ([ADR 061](docs/decisions/061-a-decline-about-an-earlier-question.md)).
+
+Whether a cited passage holds the sentence that cites it is measured as well
+([`eval/support.md`](eval/support.md)). At eight passages, 65 of the 101 claims across three runs
+state a figure, and every figure is in a passage the claim cites: the five the report counts as
+missed are digit runs read out of a code such as E07, which the manual carries whole. Claims with
+no figure go unchecked. The sentence closest to a claim, which the panel could set in bold, landed
+on the golden quote in 74 of 89 pairs (83%), under the 90% fixed before the run, so the panel keeps
+highlighting the whole passage. Every miss was a claim about another fact in that passage, and the
+sentence picked was the one carrying that claim, or half of it: the yardstick, not the pick, fell
+short, and the decline stands because the rule came first
+([ADR 065](docs/decisions/065-whether-a-cited-passage-holds-its-sentence.md)).
 
 Usage limits are enforced but their thresholds are provisional — they need real traffic to
 calibrate against, and are deliberately generous because shared addresses
