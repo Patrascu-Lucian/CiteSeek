@@ -4846,3 +4846,19 @@ four, failing on the code-point version.
 
 - **Lesson**: **a yardstick judges only the unit it was written for.** A golden quote per question
   can grade the one claim that answers the question, and nothing else the answer says.
+
+## A figure read out of a fault code, 4 December 2026
+
+- **Issue**: the support run counted six figures as missing, and each was a digit run `figuresIn`
+  had cut out of a code: "04" from E04, "16" from M16, "07" from E07. `heldBy`'s edges rightly
+  refuse a match inside a word, so a passage saying E07 could never hold "07". The unit test showed
+  the same defect at the other edge and asserted it: "3.5" out of "3.5k", the extractor's output
+  written down as the requirement. The first write-up of the run then called the six held, which
+  the report cannot show for E04, whose claim states no other figure.
+
+- **Fix**: `figuresIn` reads the whole word that holds a digit (E04, M16, 3.5k), the edges `bounded`
+  reads in the passage, with a test at each edge. ADR 065 and the README now say the six show
+  nothing either way, and `eval/support.md` stays as it was run.
+
+- **Lesson**: **an extractor and the matcher it feeds share one definition of a word's edge**, and
+  a test's expected value comes from that definition, not from the output.

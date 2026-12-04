@@ -76,10 +76,14 @@ only the answer. The rule was fixed before the run so that a reading like this o
 it. Measuring again needs a quote per claim, and a rule committed before that run
 (`docs/backlog.md`).
 
-**No figure is unsupported.** The six counted as missed are the extractor's: `figuresIn` read "04",
-"07" and "16" out of the codes E04, E07 and M16, which the manual carries whole, and `heldBy`'s
-edges rightly refuse a digit run inside a word. Read whole, each is held. Claims with no figure are
-36 of 101 at eight passages and 13 of 70 with the oracle: not most, so the judge stays rejected.
+**The six figures counted as missed are the extractor's misreading.** `figuresIn` read "04", "07"
+and "16" out of the codes E04, E07 and M16, which the manual carries whole, and `heldBy`'s edges
+rightly refuse a digit run inside a word, so those six verdicts show nothing either way. No other
+figure missed. Claims with no figure are 36 of 101 at eight passages and 13 of 70 with the oracle:
+not most, so the judge stays rejected.
+
+↳ **Amended, 4 December 2026.** `figuresIn` now reads the whole word that holds a digit (E04, M16,
+3.5k), the edges `bounded` reads in the passage. `eval/support.md` stays as it was run.
 
 ## Consequences
 

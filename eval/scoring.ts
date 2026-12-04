@@ -26,9 +26,11 @@ export const cites = (answer: string, sourceCount: number) =>
     return marker >= 1 && marker <= sourceCount;
   });
 
-/* A digit run, with a currency sign before it or a percent sign or ordinal
-   suffix after. Number words are not figures: "twenty-eight days" checks nothing. */
-const FIGURE = /[£$€]?\d+(?:[.,]\d+)*(?:%|st|nd|rd|th)?/g;
+/* A whole word holding a digit, with a currency sign before it or a percent sign
+   after. Whole, because `bounded` will not find "04" inside "E04", even in a
+   passage that says E04. Number words are not figures: "twenty-eight days"
+   checks nothing. */
+const FIGURE = /[£$€]?\w*\d(?:\w|[.,]\d)*%?/g;
 
 export const figuresIn = (claim: string): string[] => [
   ...new Set(claim.match(FIGURE) ?? []),
