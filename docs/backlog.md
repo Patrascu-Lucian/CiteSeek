@@ -4147,6 +4147,9 @@ original document" and "highlights exactly what the chunker recorded" use inputs
 newline before a lowercase letter. Run the second on the extracted handbook, and assert
 `cited === unwrapForDisplay(chunk.content)` and that `matchesQuote` still holds.
 
+↳ **Done in 1.15.0.** The reassembly test now joins a soft break, and the end-to-end test runs on
+the demo handbook's PDF, asserting both.
+
 **Every citation chip re-renders on every streamed token**, because the citation context's value now
 includes the answer's text, which only a click reads. A ref, or a stable `getText` in the context,
 restores 1.13's behavior. Not measured.
@@ -4156,6 +4159,9 @@ still here"); give Retry its document's name, as Delete already has; announce th
 when the panel opens, by folding it into the description; clamp a long claim on a phone so the
 passage stays first; a larger "Why" target on touch screens; and one sign-in offer per screen on the
 demo after a refusal.
+
+↳ **Done in 1.15.0: announcing the cited sentence when the panel opens.** The dialog is described
+by the "Cited as" line, then the sentence.
 
 **Known and accepted:** the embedding-phase wrapper labels a database error raised inside that phase
 as `embedding_unavailable`, whose copy hedges with "usually"; and the unwrap joins a lowercase list
