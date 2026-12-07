@@ -4251,6 +4251,10 @@ that passage, with the sentence carrying it picked (9) or one of the two it join
 again means pairs only for claims that state the answer (`grounds` on the claim's text), or a quote
 per claim in the golden set, and a rule committed before that run.
 
+**A bold sentence can only be as whole as its passage.** ADR 008's overlap starts a passage at a
+word, not a sentence, so the pick there is half a sentence: in the 7 December live check, citation
+`[1]` for the four-hour overlap began "team for at least four hours per day".
+
 **Revisit if** the whole-passage highlight proves hard to use: a reader who cannot find the line in
 a long passage.
 
