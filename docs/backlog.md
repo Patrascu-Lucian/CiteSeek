@@ -4270,6 +4270,11 @@ tests to any word character, which differs only for a want such as "£180" glued
 
 **Revisit if** `eval/scoring.ts` changes again, or before the next paid run that scores with it.
 
+↳ **Closed, 7 December 2026, before that run.** "Ignores case" now looks for lower case in upper,
+"3.5" must not match "3x5", `cites` is pinned at `[1]` and at `[10]` against nine and ten passages,
+and `bounded` keeps a symbol edge unguarded ("$180" in "US$180", "5%" in "5%p.a."). The same one-off
+run killed all 54 mutants.
+
 ## What the 1.15.0 release review parked, 6 December 2026
 
 The release review of 1.15.0 found nothing blocking. Its should-fix, `claimAt` joining a table or a
