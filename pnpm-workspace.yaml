@@ -71,6 +71,10 @@ overrides:
   # range, and 11 is not the API they were written against. shadcn's copy was
   # cleared by shadcn 4.23.1, not by this; the lockfile test covers both.
   "@stryker-mutator/core>minimatch": ^11.0.1
+  # Dev only: a __proto__ key in one caller's options poisons the matcher cache
+  # every later caller shares (GHSA-3924-r96c-gp9w), from 11.0.6 to 11.0.9.
+  # Only requests that reach the range; typescript-eslint's resolved into it.
+  "minimatch@>=11.0.6 <11.0.10": ^11.0.10
   # Command injection on Windows through batch files (GHSA-ghv9-86vm-4v8m),
   # fixed in 7.1.0. Only the affected 7.0.x requests, so a dependent on 8.x is
   # not held back; the lockfile test also covers 6.x. In production only
