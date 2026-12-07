@@ -123,13 +123,13 @@ describe("the qs override", () => {
   });
 });
 
-/* Affected >=7.0.0 <11.0.1 (GHSA-g3hv-75wg-m249). Scoped to Stryker, so not one
-   copy: eslint keeps its 3.x, below the range. */
+/* Affected >=7.0.0 <11.0.1 (GHSA-g3hv-75wg-m249) and >=11.0.6 <11.0.10
+   (GHSA-3924-r96c-gp9w). Not one copy: eslint keeps its 3.x, below both. */
 const minimatchVersions = [
   ...lockfile.matchAll(/^ {2}minimatch@(\d+\.\d+\.\d+):/gm),
 ].map((match) => match[1]!);
 
-describe("the minimatch override", () => {
+describe("the minimatch advisories", () => {
   it("finds the versions it checks, rather than passing on an empty list", () => {
     expect(minimatchVersions.length).toBeGreaterThan(0);
   });
@@ -138,6 +138,14 @@ describe("the minimatch override", () => {
     const affected = (version: string) =>
       version.localeCompare("7.0.0", undefined, { numeric: true }) >= 0 &&
       version.localeCompare("11.0.1", undefined, { numeric: true }) < 0;
+
+    expect(minimatchVersions.filter(affected)).toEqual([]);
+  });
+
+  it("leaves no copy in the range the cache-key advisory affects", () => {
+    const affected = (version: string) =>
+      version.localeCompare("11.0.6", undefined, { numeric: true }) >= 0 &&
+      version.localeCompare("11.0.10", undefined, { numeric: true }) < 0;
 
     expect(minimatchVersions.filter(affected)).toEqual([]);
   });

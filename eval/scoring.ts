@@ -25,3 +25,27 @@ export const cites = (answer: string, sourceCount: number) =>
     const marker = Number(match[1]);
     return marker >= 1 && marker <= sourceCount;
   });
+
+/* A whole word holding a digit, with a currency sign before it or a percent sign
+   after. Whole, because `bounded` will not find "04" inside "E04", even in a
+   passage that says E04. Number words are not figures: "twenty-eight days"
+   checks nothing. */
+const FIGURE = /[£$€]?\w*\d(?:\w|[.,]\d)*%?/g;
+
+export const figuresIn = (claim: string): string[] => [
+  ...new Set(claim.match(FIGURE) ?? []),
+];
+
+/** Held when it appears, bounded, in any passage the claim cites. */
+export const heldBy = (
+  figures: readonly string[],
+  passages: readonly string[],
+) => {
+  const held: string[] = [];
+  const missed: string[] = [];
+  for (const figure of figures) {
+    const found = passages.some((passage) => bounded(figure).test(passage));
+    (found ? held : missed).push(figure);
+  }
+  return { held, missed };
+};

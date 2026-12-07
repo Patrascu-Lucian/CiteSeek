@@ -11,6 +11,7 @@ eval/local-markers.md
 eval/refusals*.md
 # Same, from `pnpm eval:answers`.
 eval/answers*.md
+eval/support.md
 # Same, from `pnpm test:mutation` — a score the landing page is checked against.
 eval/mutation.md
 # Same, from `MEASURE_PUBLISH=1 pnpm perf:ttft` — the landing page's speed figures.

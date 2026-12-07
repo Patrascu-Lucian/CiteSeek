@@ -4,7 +4,29 @@ import { describe, expect, it } from "vitest";
 
 import { chunkText } from "./chunking";
 import { extractText } from "./extract";
-import { highlightForCitation, unwrapForDisplay } from "./highlight";
+import {
+  closestSentence,
+  highlightForCitation,
+  unwrapForDisplay,
+} from "./highlight";
+
+const handbookText = async () =>
+  (
+    await extractText(
+      new Uint8Array(
+        readFileSync(
+          join(
+            import.meta.dirname,
+            "..",
+            "db",
+            "fixtures",
+            "northwind-remote-work-handbook.pdf",
+          ),
+        ),
+      ),
+      "application/pdf",
+    )
+  ).text;
 
 describe("highlightForCitation", () => {
   const TEXT = "Before it. The cited passage. After it.";
@@ -24,16 +46,21 @@ describe("highlightForCitation", () => {
     expect(highlight.matchesQuote).toBe(true);
   });
 
-  it("reassembles into exactly the original document", () => {
-    const { before, cited, after } = highlightForCitation(TEXT, {
-      charStart: START,
-      charEnd: START + CITED.length,
-      quote: CITED,
+  it("reassembles into the document as displayed, one character for one", () => {
+    const text = "Before it.\nThe cited\npassage. After it.";
+    const quote = "The cited\npassage.";
+    const start = text.indexOf(quote);
+
+    const { before, cited, after } = highlightForCitation(text, {
+      charStart: start,
+      charEnd: start + quote.length,
+      quote,
     });
 
     // Nothing is dropped or duplicated: the reader sees the whole document,
     // with one region marked.
-    expect(before + cited + after).toBe(TEXT);
+    expect(before + cited + after).toBe(unwrapForDisplay(text));
+    expect(before + cited + after).toHaveLength(text.length);
   });
 
   it("reports a mismatch when the document changed under the citation", () => {
@@ -103,27 +130,22 @@ describe("highlightForCitation", () => {
 });
 
 describe("the citation invariant, end to end", () => {
-  it("highlights exactly what the chunker recorded", () => {
+  it("highlights exactly what the chunker recorded, in a real PDF", async () => {
     // The chain in one assertion: chunking chooses offsets against the
     // canonical text, ingestion stores that text as contentText, and the panel
-    // slices it back out. Every chunk must round-trip.
-    const document = [
-      "A first paragraph about reimbursement policy and how it works.",
-      "A second paragraph covering expenses, receipts and approval limits.",
-      "A third paragraph on deadlines, late submissions and exceptions.",
-    ].join("\n\n");
-
-    const chunks = chunkText(document);
+    // slices it back out. Every chunk must round-trip, unwrapped as shown.
+    const text = await handbookText();
+    const chunks = chunkText(text);
     expect(chunks.length).toBeGreaterThan(0);
 
     for (const chunk of chunks) {
-      const highlight = highlightForCitation(document, {
+      const highlight = highlightForCitation(text, {
         charStart: chunk.charStart,
         charEnd: chunk.charEnd,
         quote: chunk.content,
       });
 
-      expect(highlight.cited).toBe(chunk.content);
+      expect(highlight.cited).toBe(unwrapForDisplay(chunk.content));
       expect(highlight.matchesQuote).toBe(true);
     }
   });
@@ -178,24 +200,7 @@ describe("unwrapForDisplay", () => {
 
 describe("unwrapForDisplay on the documents it will meet", () => {
   const handbook = async () =>
-    unwrapForDisplay(
-      (
-        await extractText(
-          new Uint8Array(
-            readFileSync(
-              join(
-                import.meta.dirname,
-                "..",
-                "db",
-                "fixtures",
-                "northwind-remote-work-handbook.pdf",
-              ),
-            ),
-          ),
-          "application/pdf",
-        )
-      ).text,
-    ).split("\n");
+    unwrapForDisplay(await handbookText()).split("\n");
 
   it("keeps every heading of the demo handbook on its own line", async () => {
     expect(await handbook()).toEqual(
@@ -233,5 +238,114 @@ describe("unwrapForDisplay on the documents it will meet", () => {
     expect(unwrapForDisplay(text).split("\n")).toEqual(
       expect.arrayContaining(headings),
     );
+  });
+});
+
+describe("closestSentence", () => {
+  const span = (cited: string, claim: string) => {
+    const found = closestSentence(cited, claim);
+    return found === null ? null : cited.slice(found.start, found.end);
+  };
+
+  it("finds the sentence each demo claim rests on, in the handbook's passages", async () => {
+    const text = await handbookText();
+    const passages = chunkText(text).map(
+      (chunk) =>
+        highlightForCitation(text, {
+          charStart: chunk.charStart,
+          charEnd: chunk.charEnd,
+          quote: chunk.content,
+        }).cited,
+    );
+    const passage = (opening: string) => {
+      const found = passages.find((cited) => cited.startsWith(opening));
+      expect(found, `no passage opens "${opening}"`).toBeDefined();
+      return found!;
+    };
+
+    expect(
+      span(
+        passage("before the purchase is made"),
+        "Receipts are required for every claim regardless of value, and a bank statement is not a receipt.",
+      ),
+    ).toBe("Receipts are required for every claim regardless of value.");
+    expect(
+      span(
+        passage("reviewed every six months"),
+        "Employees get 28 days of annual leave plus public holidays.",
+      ),
+    ).toBe(
+      "Annual leave is 28 days plus public holidays, and unused leave does not carry over.",
+    );
+    expect(
+      span(
+        passage("team for at least four hours"),
+        "You must overlap with your team for at least four hours per day.",
+      ),
+    ).toBe(
+      "team for at least four hours per day, and to record those overlap hours in the shared calendar.",
+    );
+    expect(
+      span(
+        passage("by the security team"),
+        "Personal accounts may not be used for company work, including cloud storage.",
+      ),
+    ).toBe(
+      "Personal accounts may not be used for company work, including cloud storage and note-taking applications.",
+    );
+  });
+
+  it("weights a shared word by how rare it is in the passage", () => {
+    const cited =
+      "Leave is approved by managers. Leave carries over. Receipts are kept.";
+
+    expect(span(cited, "leave receipts")).toBe("Receipts are kept.");
+  });
+
+  it("gives a tie to the earlier sentence", () => {
+    expect(span("Leave is 25 days. Leave is approved.", "leave")).toBe(
+      "Leave is 25 days.",
+    );
+  });
+
+  it("counts a figure however short, and a word from three letters", () => {
+    expect(span("Carry-over is 5 days. Leave is 18 days.", "18 days")).toBe(
+      "Leave is 18 days.",
+    );
+    expect(span("Leave is approved. The fee is waived.", "fee")).toBe(
+      "The fee is waived.",
+    );
+  });
+
+  it("returns nothing when no word is shared", () => {
+    const cited = "Leave is approved. The fee is waived.";
+
+    expect(span(cited, "Hotels are booked.")).toBeNull();
+    expect(span(cited, "It is")).toBeNull();
+  });
+
+  it("returns nothing when the sentence is four fifths of the passage", () => {
+    // 40 characters of 50, then of 51.
+    const sentence = "Receipts are required for all claims ok.";
+
+    expect(span(`${sentence} Fine too.`, "receipts")).toBeNull();
+    expect(span(`${sentence} Fine too.\n\n\n`, "receipts")).toBeNull();
+    expect(span(`${sentence} Fine also.`, "receipts")).toBe(sentence);
+    expect(span("Receipts are required.", "receipts")).toBeNull();
+  });
+
+  it("reads letters beyond ASCII, in either case", () => {
+    expect(
+      span(
+        "Les frais sont remboursés. Le congé annuel est de 25 jours.",
+        "CONGÉ ANNUEL",
+      ),
+    ).toBe("Le congé annuel est de 25 jours.");
+  });
+
+  it("leaves the space around the sentence out of its offsets", () => {
+    expect(
+      span("First line here.\n  Second line about receipts.\n", "receipts"),
+    ).toBe("Second line about receipts.");
   });
 });

@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, FileWarning, Loader2 } from "lucide-react";
 
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -42,12 +41,14 @@ export function SourcePanel({
   loadText: LoadDocumentText;
   onClose: () => void;
 }) {
+  const id = useId();
   if (!target) return null;
 
   const filename =
     target.kind === "citation" ? target.source.filename : target.filename;
   const documentId =
     target.kind === "citation" ? target.source.documentId : target.documentId;
+  const claim = target.kind === "citation" ? target.claim : null;
 
   return (
     /*
@@ -60,21 +61,26 @@ export function SourcePanel({
     <Sheet open modal={false} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         overlay={false}
-        aria-describedby={undefined}
+        aria-describedby={claim ? `${id}-line ${id}-claim` : `${id}-line`}
         onInteractOutside={(event) => event.preventDefault()}
       >
         <SheetHeader>
           <SheetTitle>{filename}</SheetTitle>
-          <SheetDescription>
+          {/* Not SheetDescription: Radix lists its id after aria-describedby's,
+            which would announce the claim before this line. */}
+          <p id={`${id}-line`} className="text-muted-foreground text-sm">
             {target.kind === "document"
               ? "The full text, as it was extracted"
               : target.source.pageNumber === null
                 ? `Cited as [${target.source.marker}]`
                 : `Cited as [${target.source.marker}] · page ${target.source.pageNumber}`}
-          </SheetDescription>
-          {target.kind === "citation" && target.claim ? (
-            <blockquote className="border-border text-foreground border-l-2 pl-3 text-sm">
-              {target.claim}
+          </p>
+          {claim ? (
+            <blockquote
+              id={`${id}-claim`}
+              className="border-border text-foreground border-l-2 pl-3 text-sm"
+            >
+              {claim}
             </blockquote>
           ) : null}
         </SheetHeader>

@@ -97,7 +97,7 @@ shaped the product rather than the toolchain.
 ## Mistakes worth reading
 
 The decisions above are the ones that worked. [`docs/code-review-notes.md`](docs/code-review-notes.md)
-is the other half — 189 entries of _issue found → fix → lesson_, written when review caught a bug, a
+is the other half — 193 entries of _issue found → fix → lesson_, written when review caught a bug, a
 wrong assumption, or a better approach. Not all of them are the tooling's.
 
 Four that show the shape of it:
@@ -585,6 +585,18 @@ asked in order, open the third by declining the first two in every run, and in t
 then answers correctly. A sentence added to the prompt to prevent it measured worse, so the prompt
 is unchanged ([ADR 061](docs/decisions/061-a-decline-about-an-earlier-question.md)).
 
+Whether a cited passage holds the sentence that cites it is measured as well
+([`eval/support.md`](eval/support.md)). At eight passages, 65 of the 101 claims across three runs
+state a figure, and in 60 every figure is in a passage the claim cites. The other five were scored
+on a digit run read out of a code such as E07, which the matcher rightly will not find inside a
+word, so they show nothing either way; the extractor now reads a code whole. Claims with no figure
+go unchecked. The sentence closest to a claim, which the panel could set in bold, landed
+on the golden quote in 74 of 89 pairs (83%), under the 90% fixed before the run, so the panel keeps
+highlighting the whole passage. Every miss was a claim about another fact in that passage, and the
+sentence picked was the one carrying that claim, or half of it: the yardstick, not the pick, fell
+short, and the decline stands because the rule came first
+([ADR 065](docs/decisions/065-whether-a-cited-passage-holds-its-sentence.md)).
+
 Usage limits are enforced but their thresholds are provisional — they need real traffic to
 calibrate against, and are deliberately generous because shared addresses
 (office networks, mobile carriers) put many visitors in one bucket
@@ -686,6 +698,7 @@ Run by hand, never in CI, output committed:
 pnpm eval:retrieval    # retrieval quality against eval/golden-set.ts (needs a real key)
 pnpm eval:answers      # Gemini's answers by passage count, or by size with --chunk= (--fake is free)
 pnpm eval:answers --conversation # the same questions asked mid-conversation (--rule7=candidate for a verdict)
+pnpm eval:answers --support # whether the passage a sentence cites holds it, and the closest sentence (ADR 065)
 pnpm eval:refusals     # what the model writes for questions the floor lets through (--rule7=candidate beside it)
 pnpm eval:local        # the local embedder's recall, in Node, no provider
 pnpm eval:local-answers # what the local model answers, in Node on the CPU
@@ -792,7 +805,7 @@ Playwright smoke suite all gate every pull request, and run again on each push t
 
 | Layer       | Count | What it covers                                                                                                |
 | ----------- | ----- | ------------------------------------------------------------------------------------------------------------- |
-| Unit        | 1371  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
+| Unit        | 1399  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
 | Integration | 258   | Real Postgres: ingestion, retrieval, chat, plan caps under concurrency, conversation ownership, cascades      |
 | E2E         | 198   | Guest flow, route protection, ask → stream → cite → source panel, capacity states, plan caps, local mode, axe |
 | Model       | 3     | The real transformers.js rather than a mock: load, stream, abort. Runs when local mode changes                |
@@ -806,7 +819,7 @@ fixed and the missing tests added, it was 86.5%
 ([ADR 056](docs/decisions/056-mutation-testing-the-pure-core.md)). Re-measuring every release paid
 for itself on the next one: the only module added since, the clipboard form of an answer, scored
 **73.68%**, and three of its five survivors were one gap — a sort every test reached with a single
-element, which sorts the same however the comparator behaves. It is **91.66% of 1297 mutants** now,
+element, which sorts the same however the comparator behaves. It is **92.22% of 1405 mutants** now,
 and that module is at 100%.
 
 Deterministic fakes for both providers (`EMBEDDINGS_PROVIDER=fake`, `CHAT_PROVIDER=fake`)

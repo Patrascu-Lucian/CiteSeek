@@ -107,9 +107,9 @@ export function citedMarkers(
   return distinct(markersIn(text), sources, true);
 }
 
-/** Every marker written, in the runs `linkCitationMarkers` recognises — defined
+/** Every marker written, in the runs `linkCitationMarkers` recognizes — defined
  * once so the readings here cannot come to disagree about what a marker is. */
-function runsIn(text: string): number[][] {
+export function runsIn(text: string): number[][] {
   return [...text.matchAll(GROUPED_MARKER)].map((match) =>
     (match[0].match(MARKER_NUMBER) ?? []).map(Number),
   );
@@ -123,6 +123,11 @@ const RUN_AND_SPACE_BEFORE = new RegExp(
   "g",
 );
 const LIST_SYNTAX = /^\s*(?:[-*+]|\d+[.)])(?=\s)/gm;
+const HEADING = /^\s*#{1,6}\s/;
+// Quoted lines and table rows keep their breaks, or a whole table is one claim.
+const STANDS_ALONE = /^\s*(?:#{1,6}\s|[>|])/;
+const OPENS_A_BLOCK = /^\s*(?:(?:[-*+]|\d+[.)]|#{1,6})\s|[>|])/;
+const LINK = /\[([^\]]*)\]\([^)]*\)/g;
 // Flanked as markdown requires, so "2 * 3 * 4" keeps its asterisks.
 const STARRED = /(\*\*?)(?=\S)(.+?)(?<=\S)\1/g;
 // Never inside a word, so `file_name` keeps its underscore.
@@ -132,11 +137,33 @@ const UNDERSCORED =
 function plainText(markdown: string): string {
   return markdown
     .replace(RUN_AND_SPACE_BEFORE, "")
+    .replace(LINK, "$1")
+    .replace(/`/g, "")
+    .replace(HEADING, "")
     .replace(LIST_SYNTAX, "")
     .replace(STARRED, "$2")
     .replace(UNDERSCORED, "$2")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/** The page renders a newline inside a paragraph as a space, and the segmenter
+ * ends a sentence at one. One character for one, so offsets still index it. */
+function joinSoftBreaks(text: string): string {
+  const lines = text.split("\n");
+
+  return lines
+    .map((line, i) => {
+      const next = lines[i + 1];
+      if (next === undefined) return line;
+
+      const soft =
+        next.trim() !== "" &&
+        !STANDS_ALONE.test(line) &&
+        !OPENS_A_BLOCK.test(next);
+      return line + (soft ? " " : "\n");
+    })
+    .join("");
 }
 
 /** A run that opens its sentence follows a full stop ("…25 days. [1]"), so it
@@ -145,9 +172,13 @@ export function claimAt(text: string, run: number): string | null {
   const marker = [...text.matchAll(GROUPED_MARKER)][run];
   if (marker === undefined) return null;
 
-  const sentences = [...SENTENCES.segment(text)];
+  const joined = joinSoftBreaks(text);
+  const sentences = [...SENTENCES.segment(joined)];
   let at = sentences.findLastIndex(({ index }) => index <= marker.index);
-  if (at > 0 && text.slice(sentences[at]!.index, marker.index).trim() === "") {
+  if (
+    at > 0 &&
+    joined.slice(sentences[at]!.index, marker.index).trim() === ""
+  ) {
     at -= 1;
   }
 

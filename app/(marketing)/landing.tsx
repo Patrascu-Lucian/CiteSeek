@@ -88,8 +88,8 @@ const PROOF = [
   // Not "the pure core", which the README defines as including `lib/local`:
   // the mutation run covers retrieval and answering only.
   {
-    value: "91.66%",
-    label: "of 1297 mutants caught in retrieval and answering",
+    value: "92.22%",
+    label: "of 1405 mutants caught in retrieval and answering",
   },
 ] as const;
 

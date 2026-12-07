@@ -4138,10 +4138,17 @@ a link's markdown, backticks and a heading's `#`. The fix: segment a same-length
 single newline not followed by list or heading syntax is a space, and strip links, backticks and
 heading marks in `plainText`. The model seldom hard-wraps prose, which is why it waited.
 
+↳ **Done in 1.15.0.** `claimAt` segments a copy in which a soft line break is a space, keeping
+the breaks around a heading, before a list item and at a blank line, and `plainText` drops a
+link's markdown, backticks and heading marks.
+
 **Two highlight tests can no longer fail because of the unwrap.** "Reassembles into exactly the
 original document" and "highlights exactly what the chunker recorded" use inputs with no single
 newline before a lowercase letter. Run the second on the extracted handbook, and assert
 `cited === unwrapForDisplay(chunk.content)` and that `matchesQuote` still holds.
+
+↳ **Done in 1.15.0.** The reassembly test now joins a soft break, and the end-to-end test runs on
+the demo handbook's PDF, asserting both.
 
 **Every citation chip re-renders on every streamed token**, because the citation context's value now
 includes the answer's text, which only a click reads. A ref, or a stable `getText` in the context,
@@ -4152,6 +4159,9 @@ still here"); give Retry its document's name, as Delete already has; announce th
 when the panel opens, by folding it into the description; clamp a long claim on a phone so the
 passage stays first; a larger "Why" target on touch screens; and one sign-in offer per screen on the
 demo after a refusal.
+
+↳ **Done in 1.15.0: announcing the cited sentence when the panel opens.** The dialog is described
+by the "Cited as" line, then the sentence.
 
 **Known and accepted:** the embedding-phase wrapper labels a database error raised inside that phase
 as `embedding_unavailable`, whose copy hedges with "usually"; and the unwrap joins a lowercase list
@@ -4231,3 +4241,45 @@ comes back.
 7.1.0 just replaced. It is safe while its inputs are this server's `/demo` redirect and temporary
 paths. If it ever takes a URL from elsewhere, reject `"`, `%`, `!` and line breaks in it, or run
 Lighthouse's CLI with `node` instead of `npx.cmd`.
+
+## The closest sentence needs a quote per claim, 4 December 2026
+
+**ADR 065 declined the bold closest sentence on a yardstick that judged most of its pairs against
+the wrong quote.** Every claim citing the answering passage formed a pair, and the golden quote
+marks only the answer, so each of the 15 misses at eight passages was a claim about another fact in
+that passage, with the sentence carrying it picked (9) or one of the two it joins (6). Measuring it
+again means pairs only for claims that state the answer (`grounds` on the claim's text), or a quote
+per claim in the golden set, and a rule committed before that run.
+
+**Revisit if** the whole-passage highlight proves hard to use: a reader who cannot find the line in
+a long passage.
+
+## Three gaps in the scoring tests, 4 December 2026
+
+A one-off mutation run over `eval/scoring.ts`, which `pnpm test:mutation` does not cover, left seven
+survivors, all in code older than 1.15.0. **The test named "ignores case" does not test case**: it
+finds "ISO VG 46" in "USE ISO VG 46 OIL", upper case on both sides, so dropping the `i` flag passes.
+**No wanted string holds a regex character**, so `quoted` could stop escaping and every test would
+pass; "3.5" against "3x5" would fail. **`cites` is not pinned at either end or past nine**: no test
+uses `[1]`, the last marker, or a two-digit one. The other two survivors widen `bounded`'s edge
+tests to any word character, which differs only for a want such as "£180" glued to a letter.
+
+**Revisit if** `eval/scoring.ts` changes again, or before the next paid run that scores with it.
+
+## What the 1.15.0 release review parked, 6 December 2026
+
+The release review of 1.15.0 found nothing blocking. Its should-fix, `claimAt` joining a table or a
+blockquote into one claim, was fixed before the tag. These were not:
+
+**An image link at a sentence's start breaks its claim**, on 1.14.2 as on 1.15.0. The segmenter
+ends a sentence at the `!` of `![`, so the `[` goes with the sentence before and the link pattern
+never sees one: "Receipt rules](https://example.com/r.png) Receipts are required." Images are
+unlikely in answers written from text passages. If one appears, neutralize the `!` of `![`, one
+character for one, before segmenting.
+
+**A claim keeps a table's pipes and a quote's `>`**, as on 1.14.2: "| Hotel | £180 a night |".
+`plainText` could reduce a row to its cells and drop a leading `> `, once a format for a row of more
+than two cells is chosen.
+
+↳ **Kept, 6 December 2026: ADR 065's status reads "decided"**, as ADR 061's does for a candidate a
+measured run declined; 063 and 064 say "accepted" for decisions no run decided.

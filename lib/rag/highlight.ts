@@ -21,6 +21,59 @@ export function unwrapForDisplay(text: string): string {
   return text.replace(/(?<!\n)\n(?=\p{Ll})/gu, " ");
 }
 
+const SENTENCES = new Intl.Segmenter("en", { granularity: "sentence" });
+const WORD = /[\p{L}\p{N}]+/gu;
+
+/** Lowercase words of three letters or more, and any word with a digit in it. */
+function wordsOf(text: string): Set<string> {
+  return new Set(
+    [...text.toLowerCase().matchAll(WORD)]
+      .map(([word]) => word)
+      .filter((word) => word.length >= 3 || /\p{N}/u.test(word)),
+  );
+}
+
+/** The sentence of `cited` sharing the claim's rarest words, as offsets into
+ * `cited`. A word that runs through the passage counts for little, which stands
+ * in for a stopword list. Null when nothing is shared, or when the sentence is
+ * most of the passage and bold would say nothing. */
+export function closestSentence(
+  cited: string,
+  claim: string,
+): { start: number; end: number } | null {
+  const sentences = [...SENTENCES.segment(cited)].map(({ segment, index }) => ({
+    start: index + segment.length - segment.trimStart().length,
+    end: index + segment.trimEnd().length,
+    words: wordsOf(segment),
+  }));
+  const wanted = wordsOf(claim);
+  const holding = new Map<string, number>();
+  for (const { words } of sentences) {
+    for (const word of words) holding.set(word, (holding.get(word) ?? 0) + 1);
+  }
+
+  let best: { start: number; end: number } | null = null;
+  let bestScore = 0;
+  for (const sentence of sentences) {
+    const score = [...sentence.words]
+      .filter((word) => wanted.has(word))
+      .reduce(
+        (sum, word) =>
+          sum + Math.log(1 + sentences.length / holding.get(word)!),
+        0,
+      );
+    if (score > bestScore) {
+      best = { start: sentence.start, end: sentence.end };
+      bestScore = score;
+    }
+  }
+
+  if (best === null || best.end - best.start >= 0.8 * cited.trim().length) {
+    return null;
+  }
+  return best;
+}
+
 export function highlightForCitation(
   text: string,
   citation: { charStart: number; charEnd: number; quote: string },

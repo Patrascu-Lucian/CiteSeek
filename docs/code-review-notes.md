@@ -4811,3 +4811,69 @@ four, failing on the code-point version.
 
 - **Lesson**: **read the bytes before explaining the timing.** One request would have shown the
   skeleton in a response that took 20 ms, and the slow-session story could not have survived it.
+
+## A claim the panel showed and did not say, 3 December 2026
+
+- **Issue**: 1.14.0 put the sentence a citation came from at the top of the source panel, as a
+  blockquote under "Cited as [1] · page 2". The release review found that a screen reader hears the
+  line when the panel opens, but not the sentence: Radix describes a dialog by its `Description`,
+  and the blockquote sat outside it. Starting the fix, the tooling read the panel's
+  `aria-describedby={undefined}`, there since its first commit, as removing the description, and
+  concluded the dialog had none, which the review contradicted. Radix Dialog 1.3.1's source settled
+  it: the content is described by the ids it is passed, then its `Description`'s, so the prop
+  removes nothing.
+
+- **Fix**: the panel owns both ids. The line is a plain paragraph with the same classes, and the
+  dialog is described by it, then the sentence. The obvious fix, passing only the sentence's id,
+  announces "Expenses are paid in 30 days. Cited as [1] · page 3", since Radix lists its own id
+  last. A unit test and the E2E citation flow in Chromium pin the order, and both failed on the old
+  panel.
+
+- **Lesson**: **an opt-out is checked in the installed library, not read from its name.** This one
+  had stopped doing anything, and the code still read as if it did.
+
+## A rule that declined a heuristic its misses support, 4 December 2026
+
+- **Issue**: ADR 065 judged the closest sentence by whether it overlapped the question's golden
+  quote, for every claim that cited the answering passage. The paid run declined the bold highlight
+  at 83% against a 90% bar. Read one by one, each of the 15 misses was a claim about another fact
+  in that passage, and the sentence picked was the one carrying it, or one of the two it joined.
+  The quote marks the answer; the pairs covered every claim.
+
+- **Fix**: the decision stands, because the rule was fixed before the run so that a reading of its
+  misses could not move it. ADR 065 records the misses beside the verdict, and the backlog names the
+  way back: a quote per claim, with a rule committed before its run.
+
+- **Lesson**: **a yardstick judges only the unit it was written for.** A golden quote per question
+  can grade the one claim that answers the question, and nothing else the answer says.
+
+## A figure read out of a fault code, 4 December 2026
+
+- **Issue**: the support run counted six figures as missing, and each was a digit run `figuresIn`
+  had cut out of a code: "04" from E04, "16" from M16, "07" from E07. `heldBy`'s edges rightly
+  refuse a match inside a word, so a passage saying E07 could never hold "07". The unit test showed
+  the same defect at the other edge and asserted it: "3.5" out of "3.5k", the extractor's output
+  written down as the requirement. The first write-up of the run then called the six held, which
+  the report cannot show for E04, whose claim states no other figure.
+
+- **Fix**: `figuresIn` reads the whole word that holds a digit (E04, M16, 3.5k), the edges `bounded`
+  reads in the passage, with a test at each edge. ADR 065 and the README now say the six show
+  nothing either way, and `eval/support.md` stays as it was run.
+
+- **Lesson**: **an extractor and the matcher it feeds share one definition of a word's edge**, and
+  a test's expected value comes from that definition, not from the output.
+
+## A table quoted whole for one row's citation, 6 December 2026
+
+- **Issue**: 1.15.0 joins a line to the next unless the next opens a list item or a heading, or the
+  line is a heading, so a sentence the page shows as one is not quoted in half. A table row starts
+  with `|` and a quoted line with `>`, neither was on that list, and a table has no full stop: a
+  marker in any row quoted every row, with the sentence before the table. On 1.14.2 each row was
+  its own claim. The release review found it by probing eleven answer shapes on both branches; none
+  of the 67 tests had a table or a quote.
+
+- **Fix**: a quoted line or a table row keeps its breaks on both sides. The review's two tests
+  failed first, and each row, and each quoted line, is its own claim again.
+
+- **Lesson**: **a rule that joins lines needs a test for each kind of line that must not join.**
+  The list had headings and list items; markdown has tables and quotes too.
