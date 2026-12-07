@@ -28,10 +28,17 @@ describe("grounds", () => {
 
   it("treats the wanted string as text, not a pattern", () => {
     expect(grounds("the cap is 25 percent", ["25%"])).toBe(false);
+    expect(grounds("set it to 3x5", ["3.5"])).toBe(false);
+    expect(grounds("about 3.5 kN", ["3.5"])).toBe(true);
   });
 
   it("ignores case", () => {
-    expect(grounds("USE ISO VG 46 OIL", ["ISO VG 46"])).toBe(true);
+    expect(grounds("USE ISO VG 46 OIL", ["iso vg 46"])).toBe(true);
+  });
+
+  it("bounds a want only where it begins or ends with a word character", () => {
+    expect(grounds("priced at US$180 a night", ["$180"])).toBe(true);
+    expect(grounds("interest of 5%p.a.", ["5%"])).toBe(true);
   });
 });
 
@@ -46,6 +53,12 @@ describe("cites", () => {
 
   it("rejects a zero, which no passage carries", () => {
     expect(cites("see [0]", 3)).toBe(false);
+  });
+
+  it("counts the first and the last marker, two digits included", () => {
+    expect(cites("one source [1].", 1)).toBe(true);
+    expect(cites("the tenth [10].", 10)).toBe(true);
+    expect(cites("the tenth [10].", 9)).toBe(false);
   });
 
   it("finds nothing in an uncited answer", () => {
