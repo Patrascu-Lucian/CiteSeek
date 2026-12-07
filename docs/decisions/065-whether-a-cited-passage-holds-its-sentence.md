@@ -94,3 +94,6 @@ not most, so the judge stays rejected.
   parked rule for a line that continues with a digit is the fix if they matter. None of the run's
   misses is one.
 - The panel keeps highlighting the whole cited passage, with the claim quoted above it.
+- `closestSentence` stays in `lib/rag/highlight.ts`, called only by the harness: it is the
+  instrument the next measurement needs, and what the panel would import if a later rule passes.
+  Its mutants count in the published mutation score.

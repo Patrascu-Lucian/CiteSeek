@@ -339,6 +339,26 @@ describe("claimAt", () => {
     );
   });
 
+  it("quotes the row a marker is in, not the whole table", () => {
+    const text = [
+      "The limits are:",
+      "| Item | Limit |",
+      "| --- | --- |",
+      "| Hotel | £180 a night [1] |",
+      "| Meal | £40 a day [2] |",
+    ].join("\n");
+
+    expect(claimAt(text, 0)).toBe("| Hotel | £180 a night |");
+    expect(claimAt(text, 1)).toBe("| Meal | £40 a day |");
+  });
+
+  it("quotes one line of a blockquote", () => {
+    const text =
+      "> Receipts are required for every claim [1]\n> A bank statement is not a receipt [2]";
+
+    expect(claimAt(text, 1)).toBe("> A bank statement is not a receipt");
+  });
+
   it("leaves an abbreviation and a quoted sentence whole", () => {
     expect(
       claimAt("Claims over £500, e.g. a laptop, need approval [1].", 0),
