@@ -4862,3 +4862,18 @@ four, failing on the code-point version.
 
 - **Lesson**: **an extractor and the matcher it feeds share one definition of a word's edge**, and
   a test's expected value comes from that definition, not from the output.
+
+## A table quoted whole for one row's citation, 6 December 2026
+
+- **Issue**: 1.15.0 joins a line to the next unless the next opens a list item or a heading, or the
+  line is a heading, so a sentence the page shows as one is not quoted in half. A table row starts
+  with `|` and a quoted line with `>`, neither was on that list, and a table has no full stop: a
+  marker in any row quoted every row, with the sentence before the table. On 1.14.2 each row was
+  its own claim. The release review found it by probing eleven answer shapes on both branches; none
+  of the 67 tests had a table or a quote.
+
+- **Fix**: a quoted line or a table row keeps its breaks on both sides. The review's two tests
+  failed first, and each row, and each quoted line, is its own claim again.
+
+- **Lesson**: **a rule that joins lines needs a test for each kind of line that must not join.**
+  The list had headings and list items; markdown has tables and quotes too.

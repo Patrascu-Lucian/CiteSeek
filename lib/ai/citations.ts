@@ -124,7 +124,9 @@ const RUN_AND_SPACE_BEFORE = new RegExp(
 );
 const LIST_SYNTAX = /^\s*(?:[-*+]|\d+[.)])(?=\s)/gm;
 const HEADING = /^\s*#{1,6}\s/;
-const OPENS_A_BLOCK = /^\s*(?:[-*+]|\d+[.)]|#{1,6})\s/;
+// Quoted lines and table rows keep their breaks, or a whole table is one claim.
+const STANDS_ALONE = /^\s*(?:#{1,6}\s|[>|])/;
+const OPENS_A_BLOCK = /^\s*(?:(?:[-*+]|\d+[.)]|#{1,6})\s|[>|])/;
 const LINK = /\[([^\]]*)\]\([^)]*\)/g;
 // Flanked as markdown requires, so "2 * 3 * 4" keeps its asterisks.
 const STARRED = /(\*\*?)(?=\S)(.+?)(?<=\S)\1/g;
@@ -156,7 +158,9 @@ function joinSoftBreaks(text: string): string {
       if (next === undefined) return line;
 
       const soft =
-        next.trim() !== "" && !HEADING.test(line) && !OPENS_A_BLOCK.test(next);
+        next.trim() !== "" &&
+        !STANDS_ALONE.test(line) &&
+        !OPENS_A_BLOCK.test(next);
       return line + (soft ? " " : "\n");
     })
     .join("");

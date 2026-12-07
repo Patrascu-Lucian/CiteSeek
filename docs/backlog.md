@@ -4265,3 +4265,21 @@ uses `[1]`, the last marker, or a two-digit one. The other two survivors widen `
 tests to any word character, which differs only for a want such as "£180" glued to a letter.
 
 **Revisit if** `eval/scoring.ts` changes again, or before the next paid run that scores with it.
+
+## What the 1.15.0 release review parked, 6 December 2026
+
+The release review of 1.15.0 found nothing blocking. Its should-fix, `claimAt` joining a table or a
+blockquote into one claim, was fixed before the tag. These were not:
+
+**An image link at a sentence's start breaks its claim**, on 1.14.2 as on 1.15.0. The segmenter
+ends a sentence at the `!` of `![`, so the `[` goes with the sentence before and the link pattern
+never sees one: "Receipt rules](https://example.com/r.png) Receipts are required." Images are
+unlikely in answers written from text passages. If one appears, neutralize the `!` of `![`, one
+character for one, before segmenting.
+
+**A claim keeps a table's pipes and a quote's `>`**, as on 1.14.2: "| Hotel | £180 a night |".
+`plainText` could reduce a row to its cells and drop a leading `> `, once a format for a row of more
+than two cells is chosen.
+
+↳ **Kept, 6 December 2026: ADR 065's status reads "decided"**, as ADR 061's does for a candidate a
+measured run declined; 063 and 064 say "accepted" for decisions no run decided.
