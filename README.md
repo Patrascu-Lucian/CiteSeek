@@ -614,6 +614,10 @@ in. Tracked in [`docs/backlog.md`](docs/backlog.md).
 
 ## What's next
 
+**CiteSeek is maintained, not developed.** Dependabot's updates and security alerts are handled as
+they arrive, and no new feature is planned. [`docs/backlog.md`](docs/backlog.md) holds what is
+parked and why, and the open questions below are where work would resume.
+
 **In-browser inference shipped** — it is described in [What works
 today](#what-works-today), and it answered the residency gap by making it a choice rather than by
 narrowing it. What it leaves open is answer quality rather than plumbing, and the sharpest piece
