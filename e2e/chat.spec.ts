@@ -94,6 +94,12 @@ test.describe("asking a question", () => {
     await expect(panel).toHaveAccessibleDescription(
       /^Cited as \[1\].* According to the retrieved passage, this is a grounded answer\.$/,
     );
+    // The fake reply shares only words like "the" with the handbook, so this
+    // bold is a common-word pick (ADR 066), not a meaningful one.
+    await expect(
+      panel.getByText(/^In bold: the sentence closest to the claim/),
+    ).toBeVisible();
+    await expect(panel.locator("mark strong")).toBeVisible();
 
     // The invariant, end to end and on screen: the highlighted region is the
     // passage the answer was grounded in, sliced out of the stored document by
