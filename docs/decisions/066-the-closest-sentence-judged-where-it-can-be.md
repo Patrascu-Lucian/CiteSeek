@@ -1,6 +1,8 @@
 # 066 — The closest sentence, judged where it can be judged
 
-**Status**: proposed, 7 December 2026.
+**Status**: decided, 8 December 2026: the closest sentence is set in bold. The rule merged before
+the run it judges (#593, 09:56), and the harness that applies it after the rule and before the run
+(#594 and #597), all on 8 December.
 
 ## Context
 
@@ -67,10 +69,38 @@ eight passages and pooled over the runs, both hold:
 
 Otherwise it is declined, and the rates and the misses are recorded here.
 
+## Result
+
+`eval/support.md`, three runs over a corpus of 25 passages, on `ai` 7.1.1 (#596), whose requests to
+Gemini are byte-identical to 1.15.0's apart from the version it names:
+
+| setting    | claims | answer claims   | figure in the pick | every claim (ADR 065) |
+| ---------- | ------ | --------------- | ------------------ | --------------------- |
+| 8 passages | 102    | 73 of 73 (100%) | 68 of 69 (99%)     | 74 of 93 (80%)        |
+| oracle     | 68     | 62 of 62 (100%) | 51 of 54 (94%)     | 62 of 68 (91%)        |
+
+**The closest sentence is set in bold.** Both conditions hold at eight passages: every answer pair
+is on the golden quote, so no question's majority is a miss, and 68 of 69 figure pairs hold a
+figure in the pick.
+
+**The one miss at eight passages, and the oracle's three, are one sentence cut in half.** The press
+manual's line "E07 indicates a pressure sensor disagreement: the two sensors differ by more than"
+breaks before "5 bar", and the unwrap keeps a break before a line that starts with a digit. So the
+segmenter ends the sentence there, and the pick holds it without its figure. It is the case ADR 065
+named, a break the unwrap keeps inside a sentence; on the quote it still counts as a hit.
+
+**No pick among the gated pairs rests on common words alone**, so the reading the rule asks for
+found nothing to weigh.
+
+**The same replies read 80% on ADR 065's yardstick**, against 83% on 4 December: the picker did not
+change, and the yardstick made the difference. Every figure a claim states is in a passage it cites,
+62 of 62 at eight passages, now that a code is read whole.
+
 ## Consequences
 
 - If it ships, the bold appears on claims of every kind while two kinds are measured, so the legend
   says it is a guess, not part of the citation.
 - The pair logic moves from the harness into a pure module with tests, so a yardstick is a reviewed
   function rather than a reading of the report.
-- The result and the decision are added here when the run is in.
+- A sentence a kept line break cuts in half is bolded only to the break, as the E07 sentence would
+  be before "5 bar". The parked rule for a line that continues with a digit is the fix.

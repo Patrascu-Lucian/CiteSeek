@@ -308,6 +308,10 @@ each of these is reversible and therefore safe to defer.
   "£180 per night". Telling a continuation from a list item needs a rule, worth writing only if a
   reader trips over one.
 
+  ↳ **8 December 2026: it now cuts a closest sentence too.** The press manual breaks the E07
+  sentence before "5 bar", so ADR 066's run picked "…differ by more than" without its figure, the
+  only figure miss at eight passages. A bold sentence would stop at the same break.
+
 ## Measured, for the bundle budget
 
 - **Workspace page initial JS: 694 KB uncompressed** (11 chunks), measured against the
@@ -4257,6 +4261,10 @@ word, not a sentence, so the pick there is half a sentence: in the 7 December li
 
 **Revisit if** the whole-passage highlight proves hard to use: a reader who cannot find the line in
 a long passage.
+
+↳ **Measured again by the cheaper route, 8 December 2026.** ADR 066 judged on the quote only the
+claims that state the answer, and the rest by their figures: 73 of 73 and 68 of 69 at eight
+passages, which passes its rule. The quote per claim stays unneeded.
 
 ## Three gaps in the scoring tests, 4 December 2026
 
