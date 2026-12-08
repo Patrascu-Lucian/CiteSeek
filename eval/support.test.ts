@@ -28,6 +28,7 @@ const question: Question = {
   spans: [span("Approved claims are paid\nwithin 30 days.")],
   stored: [span(A), span(B)],
   textOf: () => TEXT,
+  answerContains: ["30 days"],
 };
 
 describe("claimsOf", () => {
@@ -69,7 +70,11 @@ describe("claimsOf", () => {
     );
 
     expect(claim!.closest).toEqual([
-      { hit: true, sentence: "Approved claims are paid within 30 days." },
+      {
+        hit: true,
+        sentence: "Approved claims are paid within 30 days.",
+        commonWord: false,
+      },
     ]);
   });
 
@@ -106,7 +111,9 @@ describe("claimsOf", () => {
       question,
     );
 
-    expect(claim!.closest).toEqual([{ hit: false, sentence: null }]);
+    expect(claim!.closest).toEqual([
+      { hit: false, sentence: null, commonWord: false },
+    ]);
   });
 
   it("places a pick after the passage's first sentence at its own offset", () => {
@@ -118,9 +125,59 @@ describe("claimsOf", () => {
       )[0]!.closest;
 
     expect(onTheQuote("Approved claims are paid")).toEqual([
-      { hit: true, sentence: "Approved claims are paid" },
+      { hit: true, sentence: "Approved claims are paid", commonWord: false },
     ]);
     expect(onTheQuote("Meals are capped at £40 a day.")[0]!.hit).toBe(false);
+  });
+
+  it("marks the claim that states the answer, and not one about another fact", () => {
+    const claims = claimsOf(
+      "Claims are paid within 30 days [1]. Receipts are required for every claim [1].",
+      [source(1, B)],
+      question,
+    );
+
+    expect(claims.map((claim) => claim.statesTheAnswer)).toEqual([true, false]);
+  });
+
+  it("pairs a figure only with a passage that carries one", () => {
+    const [claim] = claimsOf(
+      "Claims are paid within 30 days [1][2].",
+      [source(1, A), source(2, B)],
+      question,
+    );
+
+    expect(claim!.figurePicks).toEqual([
+      {
+        hit: true,
+        sentence: "Approved claims are paid within 30 days.",
+        commonWord: false,
+      },
+    ]);
+  });
+
+  it("misses a figure pair whose pick lacks the figure", () => {
+    const [claim] = claimsOf(
+      "Hotel bookings and meals are capped at £40 per night [1].",
+      [source(1, A)],
+      question,
+    );
+
+    expect(claim!.figurePicks).toEqual([
+      {
+        hit: false,
+        sentence: "Hotel bookings are capped at £180 per night.",
+        commonWord: false,
+      },
+    ]);
+  });
+
+  it("flags a pick that shares only words most sentences hold", () => {
+    const pick = (text: string) =>
+      claimsOf(text, [source(1, B)], question)[0]!.closest[0]!;
+
+    expect(pick("These are the rules [1].").commonWord).toBe(true);
+    expect(pick("Claims are paid within 30 days [1].").commonWord).toBe(false);
   });
 
   it("counts a hit on any of the question's quotes", () => {

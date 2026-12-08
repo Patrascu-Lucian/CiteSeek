@@ -1,16 +1,34 @@
 import { claimAt, markerVerdict, runsIn } from "../lib/ai/citations.ts";
 import type { ChatSource } from "../lib/ai/types.ts";
 import { isAnswering, overlaps, type Span } from "../lib/rag/eval-metrics.ts";
-import { closestSentence, highlightForCitation } from "../lib/rag/highlight.ts";
-import { figuresIn, heldBy } from "./scoring.ts";
+import {
+  closestSentence,
+  highlightForCitation,
+  wordsOf,
+} from "../lib/rag/highlight.ts";
+import { figuresIn, grounds, heldBy } from "./scoring.ts";
+
+// The segmenter `closestSentence` reads a passage with, so the counts agree.
+const SENTENCES = new Intl.Segmenter("en", { granularity: "sentence" });
+
+export type Pick = {
+  hit: boolean;
+  sentence: string | null;
+  /** Every word it shares with the claim is held by most of the passage's
+   * sentences (ADR 066). */
+  commonWord: boolean;
+};
 
 export type Claim = {
   claim: string;
   figures: string[];
   /** The figures no cited passage carries; empty when all are held. */
   missed: string[];
-  /** One per cited passage that holds the answer. */
-  closest: { hit: boolean; sentence: string | null }[];
+  statesTheAnswer: boolean;
+  /** One per cited passage that holds the answer: a hit is on the golden quote. */
+  closest: Pick[];
+  /** One per cited passage carrying a figure of the claim: a hit holds one. */
+  figurePicks: Pick[];
 };
 
 export type Question = {
@@ -20,16 +38,32 @@ export type Question = {
   stored: readonly Span[];
   /** A document's stored text, which the panel unwraps and slices. */
   textOf: (documentId: string) => string;
+  answerContains: readonly string[];
 };
 
+const NO_PICK: Pick = { hit: false, sentence: null, commonWord: false };
+
+function isCommonWord(shown: string, sentence: string, claim: string) {
+  const held = [...SENTENCES.segment(shown)].map(({ segment }) =>
+    wordsOf(segment),
+  );
+  const wanted = wordsOf(claim);
+  return [...wordsOf(sentence)]
+    .filter((word) => wanted.has(word))
+    .every(
+      (word) =>
+        2 * held.filter((words) => words.has(word)).length > held.length,
+    );
+}
+
 /** Per sentence carrying a linked run: whether the passages it cites carry its
- * figures, and the sentence `closestSentence` picks in each one holding the
- * answer, in the text the panel shows. A declining reply links no marker, so
- * it has none. */
+ * figures, and the sentence `closestSentence` picks in each, in the text the
+ * panel shows, judged against the golden quote and against its figures. A
+ * declining reply links no marker, so it has none. */
 export function claimsOf(
   text: string,
   sources: readonly ChatSource[],
-  { spans, stored, textOf }: Question,
+  { spans, stored, textOf, answerContains }: Question,
 ): Claim[] {
   if (markerVerdict(text, sources).declined) return [];
 
@@ -55,27 +89,60 @@ export function claimsOf(
       figures,
       [...cited].map((source) => source.quote),
     );
-    const closest = [...cited]
-      .filter((source) => isAnswering(source, spans, stored))
-      .map((source) => {
-        const shown = highlightForCitation(
-          textOf(source.documentId),
-          source,
-        ).cited;
-        const found = closestSentence(shown, claim);
-        if (found === null) return { hit: false, sentence: null };
-
-        const picked = {
+    const picks = [...cited].map((source) => {
+      const shown = highlightForCitation(
+        textOf(source.documentId),
+        source,
+      ).cited;
+      const at = closestSentence(shown, claim);
+      const found = at && {
+        sentence: shown.slice(at.start, at.end),
+        span: {
           documentId: source.documentId,
-          charStart: source.charStart + found.start,
-          charEnd: source.charStart + found.end,
-        };
-        return {
-          hit: spans.some((span) => overlaps(picked, span)),
-          sentence: shown.slice(found.start, found.end),
-        };
-      });
+          charStart: source.charStart + at.start,
+          charEnd: source.charStart + at.end,
+        },
+      };
+      return { source, shown, found };
+    });
+    type Found = NonNullable<(typeof picks)[number]["found"]>;
+    const pickOf = (
+      { shown, found }: (typeof picks)[number],
+      hit: (found: Found) => boolean,
+    ): Pick =>
+      found === null
+        ? NO_PICK
+        : {
+            hit: hit(found),
+            sentence: found.sentence,
+            commonWord: isCommonWord(shown, found.sentence, claim),
+          };
 
-    return { claim, figures, missed, closest };
+    const closest = picks
+      .filter(({ source }) => isAnswering(source, spans, stored))
+      .map((pick) =>
+        pickOf(pick, (found) =>
+          spans.some((span) => overlaps(found.span, span)),
+        ),
+      );
+    const figurePicks = picks.flatMap((pick) => {
+      const carried = heldBy(figures, [pick.source.quote]).held;
+      if (carried.length === 0) return [];
+      return [
+        pickOf(
+          pick,
+          (found) => heldBy(carried, [found.sentence]).held.length > 0,
+        ),
+      ];
+    });
+
+    return {
+      claim,
+      figures,
+      missed,
+      statesTheAnswer: grounds(claim, answerContains),
+      closest,
+      figurePicks,
+    };
   });
 }

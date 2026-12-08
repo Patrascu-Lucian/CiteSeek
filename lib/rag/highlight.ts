@@ -25,7 +25,7 @@ const SENTENCES = new Intl.Segmenter("en", { granularity: "sentence" });
 const WORD = /[\p{L}\p{N}]+/gu;
 
 /** Lowercase words of three letters or more, and any word with a digit in it. */
-function wordsOf(text: string): Set<string> {
+export function wordsOf(text: string): Set<string> {
   return new Set(
     [...text.toLowerCase().matchAll(WORD)]
       .map(([word]) => word)
