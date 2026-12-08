@@ -20,7 +20,8 @@ import {
   FOLLOW_UP_SET,
   type Expectation,
 } from "../eval/golden-set.ts";
-import { figuresIn, grounds, heldBy } from "../eval/scoring.ts";
+import { grounds } from "../eval/scoring.ts";
+import { claimsOf, type Claim } from "../eval/support.ts";
 import type { Rule7 } from "../lib/ai/prompt.ts";
 import {
   REFUSAL_PART_ID,
@@ -158,19 +159,11 @@ const { NO_RELEVANT_PASSAGES_REPLY, buildSources, buildSystemPrompt } =
   await import("../lib/ai/prompt.ts");
 const { getChatModel } = await import("../lib/ai/provider.ts");
 const { rewriteQuestion } = await import("../lib/ai/rewrite.ts");
-const { claimAt, markerVerdict, opensWithRefusal, runsIn } =
+const { markerVerdict, opensWithRefusal } =
   await import("../lib/ai/citations.ts");
 const { CHAT_STEP_LIMIT, chatTools } = await import("../lib/chats/tools.ts");
-const {
-  citesExpected,
-  comparePaired,
-  decideDefault,
-  isAnswering,
-  majority,
-  overlaps,
-} = await import("../lib/rag/eval-metrics.ts");
-const { closestSentence, highlightForCitation } =
-  await import("../lib/rag/highlight.ts");
+const { citesExpected, comparePaired, decideDefault, isAnswering, majority } =
+  await import("../lib/rag/eval-metrics.ts");
 const { convertToModelMessages, generateText } = await import("ai");
 
 type ChatSource = ReturnType<typeof buildSources>[number];
@@ -238,15 +231,6 @@ type Scored = {
   inputTokens: number;
   /** `--support` only: one per sentence carrying a linked run. */
   claims?: Claim[];
-};
-
-type Claim = {
-  claim: string;
-  figures: string[];
-  /** The figures no cited passage carries; empty when all are held. */
-  missed: string[];
-  /** One per cited passage that holds the answer. */
-  closest: { hit: boolean; sentence: string | null }[];
 };
 
 /** What the route sends when the floor refuses: no model call. */
@@ -426,67 +410,14 @@ function scoreReply(
     declined: opensWithRefusal(text),
     readAsRefusal: grounded && verdict.declined,
     inputTokens,
-    claims:
-      support && !verdict.declined
-        ? claimsOf(text, sources, index, corpus)
-        : undefined,
+    claims: support
+      ? claimsOf(text, sources, {
+          spans: spans[index]!,
+          stored,
+          textOf: corpus.textOf,
+        })
+      : undefined,
   };
-}
-
-/** Per sentence carrying a linked run: whether the passages it cites carry its
- * figures, and the sentence `closestSentence` picks in each one holding the
- * answer, in the text the panel shows. */
-function claimsOf(
-  text: string,
-  sources: ChatSource[],
-  index: number,
-  { spans, stored, textOf }: Corpus,
-): Claim[] {
-  const known = new Set(sources.map((source) => source.marker));
-  // One sentence with two runs is held by the passages of both.
-  const bySentence = new Map<string, Set<ChatSource>>();
-  for (const [run, markers] of runsIn(text).entries()) {
-    const claim = claimAt(text, run);
-    // A run with an invented marker draws no chip, so no panel opens for it.
-    if (claim === null || !markers.every((marker) => known.has(marker))) {
-      continue;
-    }
-    const cited = bySentence.get(claim) ?? new Set<ChatSource>();
-    for (const source of sources) {
-      if (markers.includes(source.marker)) cited.add(source);
-    }
-    bySentence.set(claim, cited);
-  }
-
-  return [...bySentence].map(([claim, cited]) => {
-    const figures = figuresIn(claim);
-    const { missed } = heldBy(
-      figures,
-      [...cited].map((source) => source.quote),
-    );
-    const closest = [...cited]
-      .filter((source) => isAnswering(source, spans[index]!, stored))
-      .map((source) => {
-        const shown = highlightForCitation(
-          textOf(source.documentId),
-          source,
-        ).cited;
-        const found = closestSentence(shown, claim);
-        if (found === null) return { hit: false, sentence: null };
-
-        const picked = {
-          documentId: source.documentId,
-          charStart: source.charStart + found.start,
-          charEnd: source.charStart + found.end,
-        };
-        return {
-          hit: spans[index]!.some((span) => overlaps(picked, span)),
-          sentence: shown.slice(found.start, found.end),
-        };
-      });
-
-    return { claim, figures, missed, closest };
-  });
 }
 
 /** Answers every question at each count, and with the oracle, on a corpus
