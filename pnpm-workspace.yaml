@@ -41,8 +41,9 @@ overrides:
   # floor follows its bundled decoders: 0.35.4 for libheif (GHSA-2jg2-4ch7-h545,
   # AVIF), 0.35.5 for librsvg (GHSA-wq5f-xc86-pv6w, SVG). `next/image` invokes it,
   # on two PNGs committed here — neither advisory's format, and nothing a reader
-  # supplies — so the floor is hygiene, not exposure.
-  sharp: ^0.35.5
+  # supplies — so the floor is hygiene, not exposure. 0.35.6 is next 16.5's own:
+  # below it, a bump left @huggingface/transformers on a second copy.
+  sharp: ^0.35.6
   # Dev only — eslint and its config packages. 4.3.2 counts empty merge sources
   # against maxTotalMergeKeys; below it a small crafted document costs seconds of
   # CPU. Nothing loads untrusted YAML here; the bump is free.
