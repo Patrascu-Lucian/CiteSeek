@@ -94,9 +94,9 @@ not most, so the judge stays rejected.
   parked rule for a line that continues with a digit is the fix if they matter. None of the run's
   misses is one.
 - The panel keeps highlighting the whole cited passage, with the claim quoted above it.
-- `closestSentence` stays in `lib/rag/highlight.ts`, called only by the harness: it is the
-  instrument the next measurement needs, and what the panel would import if a later rule passes.
-  Its mutants count in the published mutation score.
+- `closestSentence` stays in `lib/rag/highlight.ts`: the instrument the next measurement needed,
+  and, once ADR 066's rule passed, what the panel imports. Its mutants count in the published
+  mutation score.
 
 ↳ **Superseded for the closest sentence, 7 December 2026,** by
 [ADR 066](066-the-closest-sentence-judged-where-it-can-be.md): two yardsticks designed after this

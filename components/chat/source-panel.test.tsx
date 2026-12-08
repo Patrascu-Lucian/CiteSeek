@@ -178,6 +178,76 @@ describe("SourcePanel — states", () => {
   });
 });
 
+describe("SourcePanel — the closest sentence", () => {
+  const TEXT =
+    "Before it. Receipts are required for every claim. Expenses are reimbursed within 30 days. After it.";
+  const PASSAGE =
+    "Receipts are required for every claim. Expenses are reimbursed within 30 days.";
+  const LEGEND = /In bold: the sentence closest to the claim/;
+
+  function cite(claim: string | null, contentText = TEXT) {
+    loaded(contentText);
+    const charStart = TEXT.indexOf(PASSAGE);
+    renderPanel({
+      target: {
+        kind: "citation",
+        source: source({
+          charStart,
+          charEnd: charStart + PASSAGE.length,
+          quote: PASSAGE,
+        }),
+        claim,
+      },
+    });
+  }
+  const bold = () => document.querySelector("mark strong");
+
+  it("sets the sentence closest to the claim in bold, under a legend", async () => {
+    cite("Expenses are paid in 30 days.");
+
+    expect(await screen.findByText(LEGEND)).toBeInTheDocument();
+    expect(bold()).toHaveTextContent(
+      "Closest sentence: Expenses are reimbursed within 30 days.",
+    );
+  });
+
+  it("scrolls to the bold sentence rather than the whole passage", async () => {
+    cite("Expenses are paid in 30 days.");
+    await screen.findByText(LEGEND);
+
+    await waitFor(() => {
+      expect(scrollIntoView.mock.contexts).toContain(bold());
+    });
+  });
+
+  it("sets nothing in bold without a claim", async () => {
+    cite(null);
+    await screen.findByText(PASSAGE);
+
+    expect(bold()).toBeNull();
+    expect(screen.queryByText(LEGEND)).not.toBeInTheDocument();
+  });
+
+  it("sets nothing in bold when the claim shares no word with the passage", async () => {
+    cite("Parking is free on weekends.");
+    await screen.findByText(PASSAGE);
+
+    expect(bold()).toBeNull();
+    expect(screen.queryByText(LEGEND)).not.toBeInTheDocument();
+  });
+
+  it("sets nothing in bold once the document has changed", async () => {
+    cite(
+      "Expenses are paid in 30 days.",
+      "Completely different text that does not contain the passage at all.",
+    );
+    await screen.findByRole("alert");
+
+    expect(bold()).toBeNull();
+    expect(screen.queryByText(LEGEND)).not.toBeInTheDocument();
+  });
+});
+
 describe("SourcePanel — heading and dismissal", () => {
   it("names the document and the marker that opened it", async () => {
     loaded();

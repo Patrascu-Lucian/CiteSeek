@@ -8,7 +8,11 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import type { ChatSource } from "@/lib/ai/types";
-import { highlightForCitation, unwrapForDisplay } from "@/lib/rag/highlight";
+import {
+  closestSentence,
+  highlightForCitation,
+  unwrapForDisplay,
+} from "@/lib/rag/highlight";
 
 /**
  * A document, opened either at a cited passage or from the top. The whole text
@@ -103,8 +107,10 @@ function SourceBody({
 }) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const markRef = useRef<HTMLElement>(null);
+  const boldRef = useRef<HTMLElement>(null);
 
   const source = target.kind === "citation" ? target.source : null;
+  const claim = target.kind === "citation" ? target.claim : null;
   const documentId =
     target.kind === "citation" ? target.source.documentId : target.documentId;
 
@@ -133,12 +139,18 @@ function SourceBody({
   useEffect(() => {
     if (state.status !== "loaded") return;
 
-    markRef.current?.scrollIntoView({ block: "center" });
-  }, [state.status, source?.chunkId]);
+    (boldRef.current ?? markRef.current)?.scrollIntoView({ block: "center" });
+  }, [state.status, source?.chunkId, claim]);
 
   const highlight =
     state.status === "loaded" && source
       ? highlightForCitation(state.contentText, source)
+      : null;
+  // Only on the passage as cited: on a changed document it would be a guess
+  // about text the answer never saw.
+  const bold =
+    highlight?.matchesQuote && claim
+      ? closestSentence(highlight.cited, claim)
       : null;
 
   const plain =
@@ -219,6 +231,13 @@ function SourceBody({
             </div>
           ) : null}
 
+          {bold ? (
+            <p className="text-muted-foreground mb-3 text-xs">
+              In bold: the sentence closest to the claim, by shared words. A
+              guess, not part of the citation.
+            </p>
+          ) : null}
+
           {/* Not virtualized: a document is a few hundred kilobytes at most, and
             windowing would break both the scroll target and find-in-page. */}
           <p className="text-sm leading-relaxed whitespace-pre-wrap">
@@ -229,7 +248,18 @@ function SourceBody({
               ref={markRef}
               className="bg-primary/30 text-foreground decoration-primary rounded-sm box-decoration-clone px-0.5 underline decoration-2 underline-offset-4"
             >
-              {highlight.cited}
+              {bold ? (
+                <>
+                  {highlight.cited.slice(0, bold.start)}
+                  <strong ref={boldRef} className="font-semibold">
+                    <span className="sr-only">Closest sentence: </span>
+                    {highlight.cited.slice(bold.start, bold.end)}
+                  </strong>
+                  {highlight.cited.slice(bold.end)}
+                </>
+              ) : (
+                highlight.cited
+              )}
             </mark>
             {highlight.after}
           </p>
