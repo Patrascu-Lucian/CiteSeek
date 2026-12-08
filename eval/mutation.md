@@ -1,6 +1,6 @@
 # Mutation testing
 
-Run 2026-12-06 by `pnpm test:mutation`, over `lib/rag` and `lib/ai`; the
+Run 2026-12-08 by `pnpm test:mutation`, over `lib/rag` and `lib/ai`; the
 exclusions are in `stryker.config.mjs`.
 
 **92.22%** of **1405 mutants** detected.
