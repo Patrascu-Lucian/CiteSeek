@@ -207,8 +207,17 @@ describe("SourcePanel — the closest sentence", () => {
 
     expect(await screen.findByText(LEGEND)).toBeInTheDocument();
     expect(bold()).toHaveTextContent(
-      "Closest sentence: Expenses are reimbursed within 30 days.",
+      "Closest sentence, a guess: Expenses are reimbursed within 30 days.",
     );
+  });
+
+  it("keeps the legend out of the text that scrolls to the bold", async () => {
+    cite("Expenses are paid in 30 days.");
+    const legend = await screen.findByText(LEGEND);
+
+    expect(
+      screen.getByRole("region", { name: /^Source text of/ }),
+    ).not.toContainElement(legend);
   });
 
   it("scrolls to the bold sentence rather than the whole passage", async () => {
