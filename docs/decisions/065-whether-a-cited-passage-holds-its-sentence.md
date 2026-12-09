@@ -98,6 +98,6 @@ not most, so the judge stays rejected.
   and, once ADR 066's rule passed, what the panel imports. Its mutants count in the published
   mutation score.
 
-↳ **Superseded for the closest sentence, 7 December 2026,** by
+↳ **Superseded for the closest sentence, 8 December 2026,** by
 [ADR 066](066-the-closest-sentence-judged-where-it-can-be.md): two yardsticks designed after this
 run's misses, judged on a new run under their own rule.
