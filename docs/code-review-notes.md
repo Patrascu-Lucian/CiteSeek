@@ -4877,3 +4877,22 @@ four, failing on the code-point version.
 
 - **Lesson**: **a rule that joins lines needs a test for each kind of line that must not join.**
   The list had headings and list items; markdown has tables and quotes too.
+
+## A legend the panel scrolled away, 9 December 2026
+
+- **Issue**: 1.16.0 sets the sentence closest to a claim in bold, and ADR 066 ships it because a
+  legend calls it a guess. The legend rendered at the top of the source text, and the panel
+  centers the bold, so on opening the legend was already scrolled out of view: 12 of 12 opens in
+  the release review, on a desktop and a phone, in both palettes. The E2E asserted `toBeVisible()`,
+  which checks CSS rather than the viewport, and its passage opens the handbook, where nothing
+  scrolls.
+
+- **Fix**: the legend renders outside the scrolling region, between the panel's header and the
+  text, and the bold's screen-reader label reads "Closest sentence, a guess:". A new E2E opens a
+  starter question's citation, 578 px down the handbook, and asserts the bold and the legend
+  `toBeInViewport()`; on the 1.16.0 build the legend's viewport ratio was 0. A component test keeps
+  the legend out of the region.
+
+- **Lesson**: **"visible" in a test means rendered, not in front of the reader.** Text that has to
+  accompany a scrolled-to element needs a viewport assertion, in a case that actually scrolls. The
+  test had neither, so it passed on the defect it existed to catch.

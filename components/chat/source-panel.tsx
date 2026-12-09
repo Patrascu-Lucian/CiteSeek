@@ -159,117 +159,121 @@ function SourceBody({
       : null;
 
   return (
-    /*
-      Scrolls, and holds no focusable children — so without a tab stop of its own
-      a keyboard-only reader cannot reach the rest of the document. Caught by axe
-      as `scrollable-region-focusable`. Named `role="region"` rather than a bare
-      `tabIndex`, which would be a stop that announces nothing.
-    */
-    <div
-      role="region"
-      aria-label={`Source text of ${target.kind === "citation" ? target.source.filename : target.filename}`}
-      tabIndex={0}
-      className="focus-visible:ring-ring flex-1 overflow-y-auto px-6 py-4 focus-visible:ring-2 focus-visible:outline-none"
-    >
-      {state.status === "loading" ? (
-        <p className="text-muted-foreground flex items-center gap-2 text-sm">
-          <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-          Loading the source…
+    <>
+      {/* Outside the region: centering the bold scrolled it out of view. */}
+      {bold ? (
+        <p className="text-muted-foreground border-b px-6 py-2 text-xs">
+          In bold: the sentence closest to the claim, by shared words. A guess,
+          not part of the citation.
         </p>
       ) : null}
-
-      {state.status === "error" ? (
-        <div role="alert" className="text-sm">
-          <p className="font-medium">This source couldn&apos;t be loaded.</p>
-          <p className="text-muted-foreground mt-1">
-            The passage the answer quoted is below, so you can still read it.
+      {/*
+        Scrolls, and holds no focusable children — so without a tab stop of its own
+        a keyboard-only reader cannot reach the rest of the document. Caught by axe
+        as `scrollable-region-focusable`. Named `role="region"` rather than a bare
+        `tabIndex`, which would be a stop that announces nothing.
+      */}
+      <div
+        role="region"
+        aria-label={`Source text of ${target.kind === "citation" ? target.source.filename : target.filename}`}
+        tabIndex={0}
+        className="focus-visible:ring-ring flex-1 overflow-y-auto px-6 py-4 focus-visible:ring-2 focus-visible:outline-none"
+      >
+        {state.status === "loading" ? (
+          <p className="text-muted-foreground flex items-center gap-2 text-sm">
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            Loading the source…
           </p>
-          {source ? <StoredQuote quote={source.quote} /> : null}
-        </div>
-      ) : null}
+        ) : null}
 
-      {state.status === "unavailable" ? (
-        <div className="text-sm">
-          <p className="flex items-center gap-2 font-medium">
-            <FileWarning aria-hidden="true" className="size-4" />
-            {state.reason === "deleted"
-              ? "This document has been deleted."
-              : "This document's text is no longer stored."}
-          </p>
-          {source ? (
-            <>
-              <p className="text-muted-foreground mt-1">
-                The passage the answer quoted was saved with the citation:
-              </p>
-              <StoredQuote quote={source.quote} />
-            </>
-          ) : null}
-        </div>
-      ) : null}
-
-      {highlight ? (
-        <>
-          {!highlight.matchesQuote ? (
-            <div
-              role="alert"
-              className="border-border bg-muted/50 mb-4 flex gap-2 rounded-md border p-3 text-sm"
-            >
-              <AlertTriangle
-                aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0"
-              />
-              <div>
-                <p className="font-medium">
-                  This document has changed since the answer was written.
-                </p>
-                <p className="text-muted-foreground mt-1">
-                  The highlight below may not be the passage that was cited.
-                  What the answer quoted was:
-                </p>
-                {source ? <StoredQuote quote={source.quote} /> : null}
-              </div>
-            </div>
-          ) : null}
-
-          {bold ? (
-            <p className="text-muted-foreground mb-3 text-xs">
-              In bold: the sentence closest to the claim, by shared words. A
-              guess, not part of the citation.
+        {state.status === "error" ? (
+          <div role="alert" className="text-sm">
+            <p className="font-medium">This source couldn&apos;t be loaded.</p>
+            <p className="text-muted-foreground mt-1">
+              The passage the answer quoted is below, so you can still read it.
             </p>
-          ) : null}
+            {source ? <StoredQuote quote={source.quote} /> : null}
+          </div>
+        ) : null}
 
-          {/* Not virtualized: a document is a few hundred kilobytes at most, and
-            windowing would break both the scroll target and find-in-page. */}
-          <p className="text-sm leading-relaxed whitespace-pre-wrap">
-            {highlight.before}
-            {/* Underlined as well as tinted: the tint alone carried the whole
-              claim in color, which is the one thing a highlight must not do. */}
-            <mark
-              ref={markRef}
-              className="bg-primary/30 text-foreground decoration-primary rounded-sm box-decoration-clone px-0.5 underline decoration-2 underline-offset-4"
-            >
-              {bold ? (
-                <>
-                  {highlight.cited.slice(0, bold.start)}
-                  <strong ref={boldRef} className="font-semibold">
-                    <span className="sr-only">Closest sentence: </span>
-                    {highlight.cited.slice(bold.start, bold.end)}
-                  </strong>
-                  {highlight.cited.slice(bold.end)}
-                </>
-              ) : (
-                highlight.cited
-              )}
-            </mark>
-            {highlight.after}
-          </p>
-        </>
-      ) : null}
+        {state.status === "unavailable" ? (
+          <div className="text-sm">
+            <p className="flex items-center gap-2 font-medium">
+              <FileWarning aria-hidden="true" className="size-4" />
+              {state.reason === "deleted"
+                ? "This document has been deleted."
+                : "This document's text is no longer stored."}
+            </p>
+            {source ? (
+              <>
+                <p className="text-muted-foreground mt-1">
+                  The passage the answer quoted was saved with the citation:
+                </p>
+                <StoredQuote quote={source.quote} />
+              </>
+            ) : null}
+          </div>
+        ) : null}
 
-      {plain ? (
-        <p className="text-sm leading-relaxed whitespace-pre-wrap">{plain}</p>
-      ) : null}
-    </div>
+        {highlight ? (
+          <>
+            {!highlight.matchesQuote ? (
+              <div
+                role="alert"
+                className="border-border bg-muted/50 mb-4 flex gap-2 rounded-md border p-3 text-sm"
+              >
+                <AlertTriangle
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0"
+                />
+                <div>
+                  <p className="font-medium">
+                    This document has changed since the answer was written.
+                  </p>
+                  <p className="text-muted-foreground mt-1">
+                    The highlight below may not be the passage that was cited.
+                    What the answer quoted was:
+                  </p>
+                  {source ? <StoredQuote quote={source.quote} /> : null}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Not virtualized: a document is a few hundred kilobytes at most, and
+              windowing would break both the scroll target and find-in-page. */}
+            <p className="text-sm leading-relaxed whitespace-pre-wrap">
+              {highlight.before}
+              {/* Underlined as well as tinted: the tint alone carried the whole
+                claim in color, which is the one thing a highlight must not do. */}
+              <mark
+                ref={markRef}
+                className="bg-primary/30 text-foreground decoration-primary rounded-sm box-decoration-clone px-0.5 underline decoration-2 underline-offset-4"
+              >
+                {bold ? (
+                  <>
+                    {highlight.cited.slice(0, bold.start)}
+                    <strong ref={boldRef} className="font-semibold">
+                      <span className="sr-only">
+                        Closest sentence, a guess:{" "}
+                      </span>
+                      {highlight.cited.slice(bold.start, bold.end)}
+                    </strong>
+                    {highlight.cited.slice(bold.end)}
+                  </>
+                ) : (
+                  highlight.cited
+                )}
+              </mark>
+              {highlight.after}
+            </p>
+          </>
+        ) : null}
+
+        {plain ? (
+          <p className="text-sm leading-relaxed whitespace-pre-wrap">{plain}</p>
+        ) : null}
+      </div>
+    </>
   );
 }
 
