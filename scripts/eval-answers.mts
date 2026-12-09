@@ -20,7 +20,8 @@ import {
   FOLLOW_UP_SET,
   type Expectation,
 } from "../eval/golden-set.ts";
-import { figuresIn, grounds, heldBy } from "../eval/scoring.ts";
+import { grounds } from "../eval/scoring.ts";
+import { claimsOf, type Claim, type Pick } from "../eval/support.ts";
 import type { Rule7 } from "../lib/ai/prompt.ts";
 import {
   REFUSAL_PART_ID,
@@ -158,19 +159,11 @@ const { NO_RELEVANT_PASSAGES_REPLY, buildSources, buildSystemPrompt } =
   await import("../lib/ai/prompt.ts");
 const { getChatModel } = await import("../lib/ai/provider.ts");
 const { rewriteQuestion } = await import("../lib/ai/rewrite.ts");
-const { claimAt, markerVerdict, opensWithRefusal, runsIn } =
+const { markerVerdict, opensWithRefusal } =
   await import("../lib/ai/citations.ts");
 const { CHAT_STEP_LIMIT, chatTools } = await import("../lib/chats/tools.ts");
-const {
-  citesExpected,
-  comparePaired,
-  decideDefault,
-  isAnswering,
-  majority,
-  overlaps,
-} = await import("../lib/rag/eval-metrics.ts");
-const { closestSentence, highlightForCitation } =
-  await import("../lib/rag/highlight.ts");
+const { citesExpected, comparePaired, decideDefault, isAnswering, majority } =
+  await import("../lib/rag/eval-metrics.ts");
 const { convertToModelMessages, generateText } = await import("ai");
 
 type ChatSource = ReturnType<typeof buildSources>[number];
@@ -238,15 +231,6 @@ type Scored = {
   inputTokens: number;
   /** `--support` only: one per sentence carrying a linked run. */
   claims?: Claim[];
-};
-
-type Claim = {
-  claim: string;
-  figures: string[];
-  /** The figures no cited passage carries; empty when all are held. */
-  missed: string[];
-  /** One per cited passage that holds the answer. */
-  closest: { hit: boolean; sentence: string | null }[];
 };
 
 /** What the route sends when the floor refuses: no model call. */
@@ -426,67 +410,15 @@ function scoreReply(
     declined: opensWithRefusal(text),
     readAsRefusal: grounded && verdict.declined,
     inputTokens,
-    claims:
-      support && !verdict.declined
-        ? claimsOf(text, sources, index, corpus)
-        : undefined,
+    claims: support
+      ? claimsOf(text, sources, {
+          spans: spans[index]!,
+          stored,
+          textOf: corpus.textOf,
+          answerContains: ANSWER_SET[index]!.answerContains,
+        })
+      : undefined,
   };
-}
-
-/** Per sentence carrying a linked run: whether the passages it cites carry its
- * figures, and the sentence `closestSentence` picks in each one holding the
- * answer, in the text the panel shows. */
-function claimsOf(
-  text: string,
-  sources: ChatSource[],
-  index: number,
-  { spans, stored, textOf }: Corpus,
-): Claim[] {
-  const known = new Set(sources.map((source) => source.marker));
-  // One sentence with two runs is held by the passages of both.
-  const bySentence = new Map<string, Set<ChatSource>>();
-  for (const [run, markers] of runsIn(text).entries()) {
-    const claim = claimAt(text, run);
-    // A run with an invented marker draws no chip, so no panel opens for it.
-    if (claim === null || !markers.every((marker) => known.has(marker))) {
-      continue;
-    }
-    const cited = bySentence.get(claim) ?? new Set<ChatSource>();
-    for (const source of sources) {
-      if (markers.includes(source.marker)) cited.add(source);
-    }
-    bySentence.set(claim, cited);
-  }
-
-  return [...bySentence].map(([claim, cited]) => {
-    const figures = figuresIn(claim);
-    const { missed } = heldBy(
-      figures,
-      [...cited].map((source) => source.quote),
-    );
-    const closest = [...cited]
-      .filter((source) => isAnswering(source, spans[index]!, stored))
-      .map((source) => {
-        const shown = highlightForCitation(
-          textOf(source.documentId),
-          source,
-        ).cited;
-        const found = closestSentence(shown, claim);
-        if (found === null) return { hit: false, sentence: null };
-
-        const picked = {
-          documentId: source.documentId,
-          charStart: source.charStart + found.start,
-          charEnd: source.charStart + found.end,
-        };
-        return {
-          hit: spans[index]!.some((span) => overlaps(picked, span)),
-          sentence: shown.slice(found.start, found.end),
-        };
-      });
-
-    return { claim, figures, missed, closest };
-  });
 }
 
 /** Answers every question at each count, and with the oracle, on a corpus
@@ -1080,20 +1012,29 @@ if (useFake) {
   console.log(`\nWrote eval/${file}`);
 }
 
-/** `eval/support.md`: ADR 065's rule, both measures, and every miss. */
+/** `eval/support.md`: ADR 066's rule, the measures beside ADR 065's, and every
+ * miss and common-word pick. */
 function supportReport(settings: Setting[]): string {
   const claimsIn = (rows: readonly Row[]) =>
     rows.flatMap((row) => row.runs.flatMap((run) => run.claims ?? []));
-  const pairsIn = (rows: readonly Row[]) =>
+  const everyPairIn = (rows: readonly Row[]) =>
     claimsIn(rows).flatMap((claim) => claim.closest);
+  const answerPairsIn = (rows: readonly Row[]) =>
+    claimsIn(rows)
+      .filter((claim) => claim.statesTheAnswer)
+      .flatMap((claim) => claim.closest);
+  const figurePairsIn = (rows: readonly Row[]) =>
+    claimsIn(rows).flatMap((claim) => claim.figurePicks);
+  const hitsOf = (pairs: readonly Pick[]) =>
+    pairs.filter((pair) => pair.hit).length;
+  const commonOf = (pairs: readonly Pick[]) =>
+    pairs.filter((pair) => pair.commonWord).length;
   const percent = (part: number, whole: number) =>
     `${String(Math.round((100 * part) / whole))}%`;
-  const onQuote = (pairs: readonly { hit: boolean }[]) => {
-    const hits = pairs.filter((pair) => pair.hit).length;
-    return pairs.length === 0
+  const rate = (pairs: readonly Pick[]) =>
+    pairs.length === 0
       ? "none"
-      : `${String(hits)} of ${String(pairs.length)} (${percent(hits, pairs.length)})`;
-  };
+      : `${String(hitsOf(pairs))} of ${String(pairs.length)} (${percent(hitsOf(pairs), pairs.length)})`;
   const missedIn = (claims: readonly Claim[]) =>
     claims.filter((claim) => claim.missed.length > 0).length;
   const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -1103,50 +1044,62 @@ function supportReport(settings: Setting[]): string {
   const shipped = settings.find(
     (one) => one.name === `${String(RETRIEVAL_LIMIT)} passages`,
   )!;
-  const pairs = pairsIn(shipped.rows);
-  const hits = pairs.filter((pair) => pair.hit).length;
+  const answer = answerPairsIn(shipped.rows);
+  const figure = figurePairsIn(shipped.rows);
   const missedBy = shipped.rows.filter((row) =>
-    majority(pairsIn([row]).map((pair) => !pair.hit)),
+    majority(answerPairsIn([row]).map((pair) => !pair.hit)),
   );
-  const ships =
-    pairs.length > 0 && 10 * hits >= 9 * pairs.length && missedBy.length === 0;
+  const answerHolds =
+    answer.length > 0 &&
+    10 * hitsOf(answer) >= 9 * answer.length &&
+    missedBy.length === 0;
+  const figureHolds =
+    figure.length > 0 && 10 * hitsOf(figure) >= 9 * figure.length;
 
   const lines = [
     "# Whether a cited passage holds its sentence",
     "",
     `Run ${new Date().toISOString().slice(0, 10)} by \`pnpm eval:answers --support\`: the ${String(ANSWER_SET.length)} value`,
     `questions in \`ANSWER_SET\`, ${String(RUNS)} runs each, at the shipped ${String(RETRIEVAL_LIMIT)} passages and with`,
-    "the oracle, the answering passage alone. ADR 065 says what each measure counts and what it",
-    "does not cover.",
+    "the oracle, the answering passage alone. ADR 065 and ADR 066 say what each measure counts and",
+    "what it does not cover.",
     "",
     "## The rule",
     "",
-    "Committed in ADR 065 before the run: the panel sets the closest sentence in bold if, at",
-    `${String(RETRIEVAL_LIMIT)} passages and pooled over the runs, it overlaps the golden quote in at least 90% of the`,
-    "pairs of a claim and a cited passage holding the answer, and no question's majority is a miss.",
+    "Committed in ADR 066 before the run: the panel sets the closest sentence in bold if, at",
+    `${String(RETRIEVAL_LIMIT)} passages and pooled over the runs, at least 90% of answer pairs are on the golden quote`,
+    "with no question's majority of them a miss, and at least 90% of figure pairs hold a figure in",
+    "the pick.",
     "",
-    pairs.length === 0
-      ? "**Declined.** No pair to measure."
-      : `**${ships ? "Ships" : "Declined"}.** The closest sentence is on the quote in ${String(hits)} of ${String(pairs.length)} pairs (${percent(hits, pairs.length)}); ${
-          missedBy.length === 0
-            ? "no question's majority is a miss"
-            : `the majority is a miss on ${missedBy.map((row) => `"${row.question}"`).join(", ")}`
-        }.`,
+    `**${answerHolds && figureHolds ? "Ships" : "Declined"}.** ${
+      answer.length === 0
+        ? "No answer pair to measure."
+        : `Answer pairs on the quote: ${rate(answer)}; ${
+            missedBy.length === 0
+              ? "no question's majority is a miss."
+              : `the majority is a miss on ${missedBy.map((row) => `"${row.question}"`).join(", ")}.`
+          }`
+    } ${
+      figure.length === 0
+        ? "No figure pair to measure."
+        : `Figure pairs with a figure in the pick: ${rate(figure)}.`
+    } Common-word picks among them: ${String(commonOf(answer) + commonOf(figure))}, listed below.`,
     "",
     "## Each setting",
     "",
     "A claim is a sentence carrying a linked marker. Held: each figure in it is in a passage it",
-    "cites. Missed: one is not. None to check: it has no figure.",
+    "cites. Missed: one is not. None to check: it has no figure. Every claim on the quote is",
+    "ADR 065's yardstick; the next two are ADR 066's.",
     "",
-    "| Setting | Claims | Held | Missed | None to check | Closest sentence on the quote |",
-    "| --- | --- | --- | --- | --- | --- |",
+    "| Setting | Claims | Held | Missed | None to check | Every claim on the quote | Answer claims on the quote | A figure in the pick | Common-word picks |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const { name, rows } of settings) {
     const claims = claimsIn(rows);
     const checked = claims.filter((claim) => claim.figures.length > 0).length;
     const missed = missedIn(claims);
     lines.push(
-      `| ${name} | ${String(claims.length)} | ${String(checked - missed)} | ${String(missed)} | ${String(claims.length - checked)} | ${onQuote(pairsIn(rows))} |`,
+      `| ${name} | ${String(claims.length)} | ${String(checked - missed)} | ${String(missed)} | ${String(claims.length - checked)} | ${rate(everyPairIn(rows))} | ${rate(answerPairsIn(rows))} | ${rate(figurePairsIn(rows))} | ${String(commonOf(answerPairsIn(rows)))} answer, ${String(commonOf(figurePairsIn(rows)))} figure |`,
     );
   }
 
@@ -1154,40 +1107,58 @@ function supportReport(settings: Setting[]): string {
     "",
     "## Per question",
     "",
-    "Over all runs: the claims, those with a figure missed, and the closest sentence on the quote.",
+    "Over all runs: the claims, those with a figure missed, and ADR 066's two yardsticks.",
   );
   for (const { name, rows } of settings) {
     lines.push(
       "",
       `### ${name}`,
       "",
-      "| Question | Claims | Missed | Closest sentence on the quote |",
-      "| --- | --- | --- | --- |",
+      "| Question | Claims | Missed | Answer claims on the quote | A figure in the pick |",
+      "| --- | --- | --- | --- | --- |",
       ...rows.map((row) => {
         const claims = claimsIn([row]);
-        return `| ${row.question} | ${String(claims.length)} | ${String(missedIn(claims))} | ${onQuote(pairsIn([row]))} |`;
+        return `| ${row.question} | ${String(claims.length)} | ${String(missedIn(claims))} | ${rate(answerPairsIn([row]))} | ${rate(figurePairsIn([row]))} |`;
       }),
     );
   }
 
-  lines.push("", "## Every miss");
+  lines.push("", "## Every miss, and every common-word pick");
   for (const { name, rows } of settings) {
     // Rows are in `ANSWER_SET`'s order: `measure` walks it.
-    const misses = rows.flatMap((row, i) =>
+    const entries = rows.flatMap((row, i) =>
       row.runs.flatMap((run, n) => {
         const where = `in run ${String(n + 1)} of "${row.question}"`;
+        const entry = (label: string, claim: Claim, pair: Pick, tail = "") =>
+          `- **${label}**${pair.commonWord ? " (common words only)" : ""} ${where}: "${claim.claim}" ${
+            pair.sentence === null
+              ? "picked nothing"
+              : `picked "${oneLine(pair.sentence)}"`
+          }${tail}`;
         return (run.claims ?? []).flatMap((claim) => [
           ...(claim.missed.length > 0
             ? [
                 `- **Missed ${claim.missed.join(", ")}** ${where}: "${claim.claim}"`,
               ]
             : []),
-          ...claim.closest
-            .filter((pair) => !pair.hit)
+          ...(claim.statesTheAnswer ? claim.closest : [])
+            .filter((pair) => !pair.hit || pair.commonWord)
             .map((pair) =>
-              pair.sentence === null
-                ? `- **Picked nothing** ${where}: "${claim.claim}"; the quote is "${quoteOf(i)}"`
-                : `- **Off the quote** ${where}: "${claim.claim}" picked "${oneLine(pair.sentence)}"; the quote is "${quoteOf(i)}"`,
+              entry(
+                pair.hit ? "On the quote" : "Off the quote",
+                claim,
+                pair,
+                `; the quote is "${quoteOf(i)}"`,
+              ),
+            ),
+          ...claim.figurePicks
+            .filter((pair) => !pair.hit || pair.commonWord)
+            .map((pair) =>
+              entry(
+                pair.hit ? "A figure in the pick" : "No figure in the pick",
+                claim,
+                pair,
+              ),
             ),
         ]);
       }),
@@ -1196,7 +1167,7 @@ function supportReport(settings: Setting[]): string {
       "",
       `### ${name}`,
       "",
-      ...(misses.length > 0 ? misses : ["None."]),
+      ...(entries.length > 0 ? entries : ["None."]),
     );
   }
 

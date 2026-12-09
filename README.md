@@ -586,16 +586,17 @@ then answers correctly. A sentence added to the prompt to prevent it measured wo
 is unchanged ([ADR 061](docs/decisions/061-a-decline-about-an-earlier-question.md)).
 
 Whether a cited passage holds the sentence that cites it is measured as well
-([`eval/support.md`](eval/support.md)). At eight passages, 65 of the 101 claims across three runs
-state a figure, and in 60 every figure is in a passage the claim cites. The other five were scored
-on a digit run read out of a code such as E07, which the matcher rightly will not find inside a
-word, so they show nothing either way; the extractor now reads a code whole. Claims with no figure
-go unchecked. The sentence closest to a claim, which the panel could set in bold, landed
-on the golden quote in 74 of 89 pairs (83%), under the 90% fixed before the run, so the panel keeps
-highlighting the whole passage. Every miss was a claim about another fact in that passage, and the
-sentence picked was the one carrying that claim, or half of it: the yardstick, not the pick, fell
-short, and the decline stands because the rule came first
-([ADR 065](docs/decisions/065-whether-a-cited-passage-holds-its-sentence.md)).
+([`eval/support.md`](eval/support.md)). At eight passages, 62 of the 102 claims across three runs
+state a figure, and every figure is in a passage the claim cites; claims with no figure go
+unchecked. The sentence closest to a claim was judged twice. Against the golden quote for every
+claim, it landed in 83% of pairs and was declined: the quote marks only the answer, and every miss
+was a claim about another fact, with the sentence carrying that claim picked, or half of it
+([ADR 065](docs/decisions/065-whether-a-cited-passage-holds-its-sentence.md)). Judged again under
+a rule committed first, with the quote grading only the claims that state the answer and figures
+grading the rest, it held 73 of 73 answer pairs and 68 of 69 figure pairs, which passes the rule,
+so the panel sets that sentence in bold, under a legend that calls it a guess. The one miss is a
+sentence a kept line break cuts in half
+([ADR 066](docs/decisions/066-the-closest-sentence-judged-where-it-can-be.md)).
 
 Usage limits are enforced but their thresholds are provisional — they need real traffic to
 calibrate against, and are deliberately generous because shared addresses
@@ -612,6 +613,10 @@ guest mode all work. The demo workspace is read-only by design, so uploading req
 in. Tracked in [`docs/backlog.md`](docs/backlog.md).
 
 ## What's next
+
+**CiteSeek is maintained, not developed.** Dependabot's updates and security alerts are handled as
+they arrive, and no new feature is planned. [`docs/backlog.md`](docs/backlog.md) holds what is
+parked and why, and the open questions below are where work would resume.
 
 **In-browser inference shipped** — it is described in [What works
 today](#what-works-today), and it answered the residency gap by making it a choice rather than by
@@ -805,7 +810,7 @@ Playwright smoke suite all gate every pull request, and run again on each push t
 
 | Layer       | Count | What it covers                                                                                                |
 | ----------- | ----- | ------------------------------------------------------------------------------------------------------------- |
-| Unit        | 1399  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
+| Unit        | 1420  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
 | Integration | 258   | Real Postgres: ingestion, retrieval, chat, plan caps under concurrency, conversation ownership, cascades      |
 | E2E         | 198   | Guest flow, route protection, ask → stream → cite → source panel, capacity states, plan caps, local mode, axe |
 | Model       | 3     | The real transformers.js rather than a mock: load, stream, abort. Runs when local mode changes                |
