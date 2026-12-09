@@ -61,6 +61,11 @@ recorded here.
 - a pick on a passage cut mid-sentence by ADR 008's overlap, which can be half a sentence and still
   count.
 
+↳ Since 1.16.1 `eval/support.md` counts the claims judged by neither yardstick, and the common-word
+picks among every bold the panel would show. The flag misses a common word that is rare in its
+passage: the E2E's fake reply is bolded on "this", which one sentence holds. So "judged by neither"
+is the count that bounds the arbitrary bolds.
+
 **The rule, committed before the paid run.** The panel sets the closest sentence in bold if, at
 eight passages and pooled over the runs, both hold:
 

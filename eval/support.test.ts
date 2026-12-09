@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { ChatSource } from "../lib/ai/types";
 import type { Span } from "../lib/rag/eval-metrics";
-import { claimsOf, type Question } from "./support";
+import {
+  type Claim,
+  claimsOf,
+  judgedByNeither,
+  type Question,
+} from "./support";
 
 const A =
   "Hotel bookings are capped at £180 per night.\nMeals are capped at £40 a day.";
@@ -114,6 +119,23 @@ describe("claimsOf", () => {
     expect(claim!.closest).toEqual([
       { hit: false, sentence: null, commonWord: false },
     ]);
+    expect(claim!.bolds).toEqual([{ sentence: null, commonWord: false }]);
+  });
+
+  it("gives every cited passage a bold, whether a yardstick judges it or not", () => {
+    const [claim] = claimsOf(
+      "Receipts are required for every claim [1][2].",
+      [source(1, A), source(2, B)],
+      question,
+    );
+
+    expect(claim!.bolds).toEqual([
+      {
+        sentence: "Hotel bookings are capped at £180 per night.",
+        commonWord: true,
+      },
+      { sentence: "Receipts are required for every claim.", commonWord: false },
+    ]);
   });
 
   it("places a pick after the passage's first sentence at its own offset", () => {
@@ -191,5 +213,39 @@ describe("claimsOf", () => {
     );
 
     expect(claim!.closest[0]!.hit).toBe(true);
+  });
+});
+
+describe("judgedByNeither", () => {
+  const PICK = { hit: true, sentence: "A sentence.", commonWord: false };
+  const CLAIM: Claim = {
+    claim: "A claim.",
+    figures: [],
+    missed: [],
+    statesTheAnswer: false,
+    closest: [],
+    figurePicks: [],
+    bolds: [],
+  };
+
+  it.each<[string, boolean, Partial<Claim>]>([
+    [
+      "states the answer a cited passage holds",
+      false,
+      { statesTheAnswer: true, closest: [PICK] },
+    ],
+    ["has a figure a cited passage carries", false, { figurePicks: [PICK] }],
+    [
+      "states the answer no cited passage holds",
+      true,
+      { statesTheAnswer: true },
+    ],
+    [
+      "cites the answering passage about another fact",
+      true,
+      { closest: [PICK] },
+    ],
+  ])("a claim that %s is judged by neither: %s", (_, neither, fields) => {
+    expect(judgedByNeither({ ...CLAIM, ...fields })).toBe(neither);
   });
 });

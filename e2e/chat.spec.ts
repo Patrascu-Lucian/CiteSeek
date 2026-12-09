@@ -94,8 +94,8 @@ test.describe("asking a question", () => {
     await expect(panel).toHaveAccessibleDescription(
       /^Cited as \[1\].* According to the retrieved passage, this is a grounded answer\.$/,
     );
-    // The fake reply shares only words like "the" with the handbook, so this
-    // bold is a common-word pick (ADR 066), not a meaningful one.
+    // The fake reply shares only words like "this" with the handbook: an
+    // arbitrary bold, judged by neither of ADR 066's yardsticks.
     await expect(
       panel.getByText(/^In bold: the sentence closest to the claim/),
     ).toBeVisible();
