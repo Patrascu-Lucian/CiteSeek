@@ -7,6 +7,7 @@ import { extractText } from "./extract";
 import {
   closestSentence,
   highlightForCitation,
+  joinFigureBreaks,
   unwrapForDisplay,
 } from "./highlight";
 
@@ -293,6 +294,36 @@ describe("closestSentence", () => {
     ).toBe(
       "Personal accounts may not be used for company work, including cloud storage and note-taking applications.",
     );
+    expect(
+      span(
+        passage("Flights over five hours"),
+        "Hotel bookings are capped at £180 per night outside London and £240 in London.",
+      ),
+    ).toBe(
+      "Hotel bookings are capped at\n£180 per night outside London and £240 within it.",
+    );
+    expect(
+      span(
+        passage("before the purchase is made"),
+        "Claims approved after the cut-off, the 18th of each month, are paid in the next cycle.",
+      ),
+    ).toBe(
+      "Claims approved after the payroll cut-off, which is the\n18th of each month, are paid in the following cycle rather than held.",
+    );
+  });
+
+  it("reads one sentence across a break the panel keeps before a figure", () => {
+    const cited =
+      "E07 indicates a pressure sensor disagreement: the two sensors differ by more than\n5 bar. The press stops and must not be restarted until both sensors are checked.";
+
+    expect(
+      span(
+        cited,
+        "The press stops when the two pressure sensors differ by more than 5 bar.",
+      ),
+    ).toBe(
+      "E07 indicates a pressure sensor disagreement: the two sensors differ by more than\n5 bar.",
+    );
   });
 
   it("weights a shared word by how rare it is in the passage", () => {
@@ -347,5 +378,92 @@ describe("closestSentence", () => {
     expect(
       span("First line here.\n  Second line about receipts.\n", "receipts"),
     ).toBe("Second line about receipts.");
+  });
+});
+
+describe("joinFigureBreaks", () => {
+  it.each([
+    ["a lowercase word", "The two sensors differ by more than\n5 bar."],
+    [
+      "a line of five words, before a currency sign",
+      "Hotel bookings are capped at\n£180 per night.",
+    ],
+    ["a comma", "Claims approved after the cut-off,\n18 days later, are paid."],
+    [
+      "a semicolon",
+      "Rail is the default in London;\n£240 covers a hotel there.",
+    ],
+    ["a colon", "The cap outside London is this:\n£180 per night."],
+    [
+      "a line below another",
+      "Codes follow.\nE07 means the two sensors differ by more than\n5 bar.",
+    ],
+  ])("joins a break after %s", (_, text) => {
+    const at = text.lastIndexOf("\n");
+
+    expect(joinFigureBreaks(text)).toBe(
+      `${text.slice(0, at)} ${text.slice(at + 1)}`,
+    );
+  });
+
+  it.each([
+    [
+      "after a full stop",
+      "Hotel bookings are capped tonight.\n£180 is the cap.",
+    ],
+    [
+      "after a capital letter",
+      "The press manual covers model RX\n5 bar is its threshold.",
+    ],
+    ["before a list item", "Do these steps in this order:\n1. Fill the tank."],
+    [
+      "before a list item closed by a parenthesis",
+      "Do these steps in this order:\n2) Press start.",
+    ],
+    [
+      "before a two-digit list item",
+      "Do these steps in this order:\n10. Close the valve.",
+    ],
+    ["after a heading", "Equipment\n14-inch and 16-inch laptops are offered."],
+    ["after a line of four words", "The cap is about\n£180 per night."],
+    [
+      "after a markdown heading",
+      "Codes follow.\n## What to do when it stops\n2 bar is the threshold.",
+    ],
+  ])("keeps the break %s", (_, text) => {
+    expect(joinFigureBreaks(text)).toBe(text);
+  });
+});
+
+describe("joinFigureBreaks on the documents it will meet", () => {
+  const joinsIn = (text: string) => {
+    const joined = joinFigureBreaks(text);
+    const joins: string[] = [];
+    for (let i = 0; i < text.length; i++) {
+      if (joined[i] !== text[i]) joins.push(joined.slice(i - 8, i + 6));
+    }
+    return joins;
+  };
+
+  it("joins the demo handbook's two figure breaks, and nothing else", async () => {
+    expect(joinsIn(unwrapForDisplay(await handbookText()))).toEqual([
+      expect.stringContaining("the 18th"),
+      expect.stringContaining("at £180"),
+    ]);
+  });
+
+  it.each<[string, string[]]>([
+    ["harbourline-equipment-manual.md", ["than 5 bar"]],
+    ["larkfield-tenancy-agreement.md", []],
+    ["meridian-support-policy.md", []],
+  ])("joins only the known figure breaks of %s", (name, fragments) => {
+    const text = readFileSync(
+      join(import.meta.dirname, "..", "..", "eval", "fixtures", name),
+      "utf8",
+    ).replace(/\r\n/g, "\n");
+
+    expect(joinsIn(unwrapForDisplay(text))).toEqual(
+      fragments.map((fragment): unknown => expect.stringContaining(fragment)),
+    );
   });
 });
