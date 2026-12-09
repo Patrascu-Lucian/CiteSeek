@@ -312,6 +312,11 @@ each of these is reversible and therefore safe to defer.
   sentence before "5 bar", so ADR 066's run picked "…differ by more than" without its figure, the
   only figure miss at eight passages. A bold sentence would stop at the same break.
 
+  ↳ **9 December 2026: the closest sentence reads across it.** `closestSentence` segments the
+  passage with such a break read as a space when the line before ends mid-sentence, so the E07,
+  hotel and payroll sentences are bold whole (ADR 066's amendment). The panel's text still breaks
+  there, so the entry stays open for the display.
+
 ## Measured, for the bundle budget
 
 - **Workspace page initial JS: 694 KB uncompressed** (11 chunks), measured against the

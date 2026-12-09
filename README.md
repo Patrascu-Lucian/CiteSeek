@@ -97,7 +97,7 @@ shaped the product rather than the toolchain.
 ## Mistakes worth reading
 
 The decisions above are the ones that worked. [`docs/code-review-notes.md`](docs/code-review-notes.md)
-is the other half — 194 entries of _issue found → fix → lesson_, written when review caught a bug, a
+is the other half — 195 entries of _issue found → fix → lesson_, written when review caught a bug, a
 wrong assumption, or a better approach. Not all of them are the tooling's.
 
 Four that show the shape of it:
@@ -592,10 +592,10 @@ unchecked. The sentence closest to a claim was judged twice. Against the golden 
 claim, it landed in 83% of pairs and was declined: the quote marks only the answer, and every miss
 was a claim about another fact, with the sentence carrying that claim picked, or half of it
 ([ADR 065](docs/decisions/065-whether-a-cited-passage-holds-its-sentence.md)). Judged again under
-a rule committed first, with the quote grading only the claims that state the answer and figures
-grading the rest, it held 73 of 73 answer pairs and 68 of 69 figure pairs, which passes the rule,
-so the panel sets that sentence in bold, under a legend that calls it a guess. The one miss is a
-sentence a kept line break cuts in half
+a rule committed first, with the quote grading only the claims that state the answer and a claim's
+figures grading its pick, it held 73 of 73 answer pairs and 68 of 69 figure pairs, which passes the
+rule, so the panel sets that sentence in bold, under a legend that calls it a guess. The one miss
+was a sentence a kept line break cut in half, which the picker now reads whole
 ([ADR 066](docs/decisions/066-the-closest-sentence-judged-where-it-can-be.md)).
 
 Usage limits are enforced but their thresholds are provisional — they need real traffic to
@@ -810,7 +810,7 @@ Playwright smoke suite all gate every pull request, and run again on each push t
 
 | Layer       | Count | What it covers                                                                                                |
 | ----------- | ----- | ------------------------------------------------------------------------------------------------------------- |
-| Unit        | 1421  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
+| Unit        | 1440  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
 | Integration | 258   | Real Postgres: ingestion, retrieval, chat, plan caps under concurrency, conversation ownership, cascades      |
 | E2E         | 199   | Guest flow, route protection, ask → stream → cite → source panel, capacity states, plan caps, local mode, axe |
 | Model       | 3     | The real transformers.js rather than a mock: load, stream, abort. Runs when local mode changes                |

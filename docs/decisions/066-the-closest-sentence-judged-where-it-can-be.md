@@ -110,3 +110,25 @@ claim with neither, which is what the legend is for.
   function rather than a reading of the report.
 - A sentence a kept line break cuts in half is bolded only to the break, as the E07 sentence would
   be before "5 bar". The parked rule for a line that continues with a digit is the fix.
+
+  ↳ Since 1.16.1 the picker reads across such a break, and the panel still shows it: see the
+  amendment below.
+
+## Amendment, 9 December 2026: the picker reads across a figure break
+
+The release review of 1.16.0 put the one miss's cause in front of readers: the bold stopped where
+the unwrap keeps a break before a line that opens with a digit, one line short of "5 bar" in the
+press manual, and the demo handbook's hotel cap and payroll cut-off were bolded from the figure on,
+without their subject.
+
+`closestSentence` now segments a copy of the passage in which such a break reads as a space, one
+character for one, so the panel's text and every offset stay as they were. A break joins only
+after a line that ends mid-sentence, on a lowercase letter, a comma, a semicolon or a colon, and
+has at least five words, and only before a figure that is not a list marker; a markdown heading
+keeps its break too. Across the demo handbook and the three eval fixtures, it joins exactly three
+breaks: E07, the hotel cap and the payroll cut-off.
+
+I did not repeat the run. Re-picked offline on the passage the run cited, its four missed claims,
+one at eight passages and three with the oracle, now pick the whole E07 sentence, "5 bar"
+included. The other picks were not stored, so the Result above describes the picker as the run
+measured it.

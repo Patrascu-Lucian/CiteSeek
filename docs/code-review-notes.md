@@ -4896,3 +4896,22 @@ four, failing on the code-point version.
 - **Lesson**: **"visible" in a test means rendered, not in front of the reader.** Text that has to
   accompany a scrolled-to element needs a viewport assertion, in a case that actually scrolls. The
   test had neither, so it passed on the defect it existed to catch.
+
+## A parked break the bold put in front of readers, 9 December 2026
+
+- **Issue**: the backlog parked the break the unwrap keeps before a line that opens with a digit
+  until "a reader trips over one". 1.16.0's bold made the trip routine: it stopped at the break,
+  one line short of "5 bar" in the press manual, and bolded the demo handbook's hotel cap and
+  payroll cut-off from the figure on, without their subject. ADR 066's run had recorded the E07
+  case as its one miss; the release review asked whether the trigger had fired.
+
+- **Fix**: `closestSentence` segments a copy in which such a break is a space, one character for
+  one, so the panel's text and the offsets are unchanged. A heading, or a line of under five words,
+  keeps its break, and a list item is never joined. A golden test pins the three breaks it joins
+  across the handbook and the fixtures, and the run's four missed claims, re-picked offline, now
+  hold "5 bar".
+
+- **Lesson**: **a parked limitation's trigger is written for the features of its day.** "If a
+  reader trips over one" was about how the text displays; a feature that reads the same text for a
+  new purpose can fire it on every view, so a release's new readers of old text are a reason to
+  re-read the parked entries about that text.
