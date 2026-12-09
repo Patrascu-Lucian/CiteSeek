@@ -4271,6 +4271,12 @@ a long passage.
 claims that state the answer, and the rest by their figures: 73 of 73 and 68 of 69 at eight
 passages, which passes its rule. The quote per claim stays unneeded.
 
+↳ **9 December 2026: the common-word flag misses a rare common word.** The E2E's fake reply is
+bolded on "this" alone, which one sentence of its passage holds, so the flag reads it as a real
+pick. `eval/support.md` now counts the claims judged by neither yardstick, which catches such a
+bold. **Revisit if** the next run's count is a large share of its claims: a flag on content words
+rather than on how many sentences hold a word.
+
 ## Three gaps in the scoring tests, 4 December 2026
 
 A one-off mutation run over `eval/scoring.ts`, which `pnpm test:mutation` does not cover, left seven

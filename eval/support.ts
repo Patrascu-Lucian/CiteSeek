@@ -11,13 +11,14 @@ import { figuresIn, grounds, heldBy } from "./scoring.ts";
 // The segmenter `closestSentence` reads a passage with, so the counts agree.
 const SENTENCES = new Intl.Segmenter("en", { granularity: "sentence" });
 
-export type Pick = {
-  hit: boolean;
+export type Bold = {
   sentence: string | null;
   /** Every word it shares with the claim is held by most of the passage's
    * sentences (ADR 066). */
   commonWord: boolean;
 };
+
+export type Pick = Bold & { hit: boolean };
 
 export type Claim = {
   claim: string;
@@ -29,6 +30,8 @@ export type Claim = {
   closest: Pick[];
   /** One per cited passage carrying a figure of the claim: a hit holds one. */
   figurePicks: Pick[];
+  /** One per cited passage: what the panel sets in bold, judged or not. */
+  bolds: Bold[];
 };
 
 export type Question = {
@@ -41,7 +44,7 @@ export type Question = {
   answerContains: readonly string[];
 };
 
-const NO_PICK: Pick = { hit: false, sentence: null, commonWord: false };
+const NO_BOLD: Bold = { sentence: null, commonWord: false };
 
 function isCommonWord(shown: string, sentence: string, claim: string) {
   const held = [...SENTENCES.segment(shown)].map(({ segment }) =>
@@ -103,20 +106,20 @@ export function claimsOf(
           charEnd: source.charStart + at.end,
         },
       };
-      return { source, shown, found };
+      const bold: Bold =
+        found === null
+          ? NO_BOLD
+          : {
+              sentence: found.sentence,
+              commonWord: isCommonWord(shown, found.sentence, claim),
+            };
+      return { source, found, bold };
     });
     type Found = NonNullable<(typeof picks)[number]["found"]>;
     const pickOf = (
-      { shown, found }: (typeof picks)[number],
+      { found, bold }: (typeof picks)[number],
       hit: (found: Found) => boolean,
-    ): Pick =>
-      found === null
-        ? NO_PICK
-        : {
-            hit: hit(found),
-            sentence: found.sentence,
-            commonWord: isCommonWord(shown, found.sentence, claim),
-          };
+    ): Pick => ({ ...bold, hit: found !== null && hit(found) });
 
     const closest = picks
       .filter(({ source }) => isAnswering(source, spans, stored))
@@ -143,6 +146,16 @@ export function claimsOf(
       statesTheAnswer: grounds(claim, answerContains),
       closest,
       figurePicks,
+      bolds: picks.map(({ bold }) => bold),
     };
   });
+}
+
+/** No answer pair and no figure pair: a claim neither yardstick judges, though
+ * the panel can still set a sentence in bold for it. */
+export function judgedByNeither(claim: Claim): boolean {
+  return (
+    !(claim.statesTheAnswer && claim.closest.length > 0) &&
+    claim.figurePicks.length === 0
+  );
 }
