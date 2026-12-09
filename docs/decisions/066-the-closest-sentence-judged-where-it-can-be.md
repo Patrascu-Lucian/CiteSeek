@@ -1,8 +1,8 @@
 # 066 — The closest sentence, judged where it can be judged
 
 **Status**: decided, 8 December 2026: the closest sentence is set in bold. The rule merged before
-the run it judges (#593, 09:56), and the harness that applies it after the rule and before the run
-(#594 and #597), all on 8 December.
+the run it judges (#593, 09:56 UTC), and the harness that applies it after the rule and before
+the run (#594 and #597), all on 8 December.
 
 ## Context
 
@@ -96,10 +96,16 @@ found nothing to weigh.
 change, and the yardstick made the difference. Every figure a claim states is in a passage it cites,
 62 of 62 at eight passages, now that a code is read whole.
 
+**What the two figures cover.** Both yardsticks judge claims that carry the answer's words or a
+figure, usually the rarest words a claim shares with its passage, and rarity is what the picker
+weighs. So the 100% and 99% say that a stated value finds its sentence. They say little about a
+claim with neither, which is what the legend is for.
+
 ## Consequences
 
-- If it ships, the bold appears on claims of every kind while two kinds are measured, so the legend
-  says it is a guess, not part of the citation.
+- The bold appears on claims of every kind while two kinds are measured, so the legend says it is a
+  guess, not part of the citation. 1.16.0 put the legend where centering the bold scrolled it out of
+  view; since 1.16.1 it stays in view.
 - The pair logic moves from the harness into a pure module with tests, so a yardstick is a reviewed
   function rather than a reading of the report.
 - A sentence a kept line break cuts in half is bolded only to the break, as the E07 sentence would
