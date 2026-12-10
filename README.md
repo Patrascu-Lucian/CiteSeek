@@ -23,7 +23,7 @@ offsets forward, and clicking `[1]` opens the source document scrolled to that e
 with the text highlighted. If the stored quote no longer matches the document, the panel says
 so rather than highlighting the wrong paragraph.
 
-<a href="docs/images/source.png"><img src="docs/images/source.png" width="620" alt="The source panel quoting the answer's sentence above the cited passage, highlighted, with its page number"></a>
+<a href="docs/images/source.png"><img src="docs/images/source.png" width="620" alt="The source panel quoting the answer's sentence above the cited passage, highlighted, with its page number and the closest sentence in bold, labeled a guess"></a>
 
 The part worth stealing is the guarantee underneath it. **When nothing retrieved clears the
 relevance floor, no answer is generated** — the route returns a refusal it wrote itself. A

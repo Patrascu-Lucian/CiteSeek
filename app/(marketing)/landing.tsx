@@ -37,7 +37,7 @@ const DESKTOP_FRAME = {
 const PHONE_FRAME = { width: 390, height: 488, sizes: "100vw" } as const;
 
 const FRAME_ALT =
-  "The source panel for citation 1: the sentence from the answer it supports, then the passage it cites, highlighted, with its page number";
+  "The source panel for citation 1: the sentence from the answer it supports, then the passage it cites, highlighted, with its page number and the closest sentence in bold, labeled a guess";
 
 function Frame({
   desktop,
