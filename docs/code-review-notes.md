@@ -4948,3 +4948,19 @@ four, failing on the code-point version.
 - **Lesson**: **a comment that says two things agree is a coupling, and changing one side means
   searching for the other.** The comment named `closestSentence`, so a search for that name, made
   when its segmentation changed, would have found it.
+
+## A guard that counted spaces, 10 December 2026
+
+- **Issue**: 1.16.1's `joinFigureBreaks` keeps a break after a line of under five words, which
+  stands in for a heading, and it counted the words with `line.split(" ")`. A leading or doubled
+  space adds an empty string, so an indented or double-spaced four-word line passed as five. No line
+  in today's documents does that. Found by the 1.16.1 release review.
+
+- **Fix**: `line.trim().split(/\s+/)`. Two rows, an indented four-word line and one with a doubled
+  space, failed first, and the golden test over the handbook and the fixtures passed unchanged, so
+  no bold on the demo moves.
+
+- **Lesson**: **the guard was written to dodge a mutant, not to count words.** `trim()` looked like
+  a mutant no test could kill, since no line today starts with a space; the answer was a test with a
+  line that does. A mutant without a killing test is usually a missing case, not a reason to bend
+  the code around it.
