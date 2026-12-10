@@ -94,8 +94,8 @@ test.describe("asking a question", () => {
     await expect(panel).toHaveAccessibleDescription(
       /^Cited as \[1\].* According to the retrieved passage, this is a grounded answer\.$/,
     );
-    // The fake reply shares only words like "the" with the handbook, so this
-    // bold is a common-word pick (ADR 066), not a meaningful one.
+    // The fake reply shares only words like "this" with the handbook: an
+    // arbitrary bold, judged by neither of ADR 066's yardsticks.
     await expect(
       panel.getByText(/^In bold: the sentence closest to the claim/),
     ).toBeVisible();
@@ -113,6 +113,25 @@ test.describe("asking a question", () => {
     await expect(
       panel.getByText(/Northwind Remote Work Handbook/),
     ).toBeVisible();
+  });
+
+  // The reimbursement passage opens the handbook, so nothing scrolls there.
+  // This one is far enough down that the panel has to scroll to the bold.
+  test("the bold's legend stays in view when the panel scrolls", async ({
+    page,
+  }) => {
+    await ask(page, DEMO_EXAMPLE_QUESTIONS[1]);
+    await page
+      .getByRole("button", { name: /citation 1/i })
+      .first()
+      .click();
+    const panel = page.getByRole("dialog");
+
+    await expect(panel.locator("mark strong")).toBeInViewport();
+    // Not toBeVisible(): a legend scrolled out of view with the text passed it.
+    await expect(
+      panel.getByText(/^In bold: the sentence closest to the claim/),
+    ).toBeInViewport();
   });
 
   test("the source panel leaves the conversation readable behind it", async ({

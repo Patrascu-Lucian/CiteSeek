@@ -21,7 +21,13 @@ import {
   type Expectation,
 } from "../eval/golden-set.ts";
 import { grounds } from "../eval/scoring.ts";
-import { claimsOf, type Claim, type Pick } from "../eval/support.ts";
+import {
+  type Bold,
+  claimsOf,
+  type Claim,
+  judgedByNeither,
+  type Pick,
+} from "../eval/support.ts";
 import type { Rule7 } from "../lib/ai/prompt.ts";
 import {
   REFUSAL_PART_ID,
@@ -1025,10 +1031,12 @@ function supportReport(settings: Setting[]): string {
       .flatMap((claim) => claim.closest);
   const figurePairsIn = (rows: readonly Row[]) =>
     claimsIn(rows).flatMap((claim) => claim.figurePicks);
+  const boldsIn = (rows: readonly Row[]) =>
+    claimsIn(rows).flatMap((claim) => claim.bolds);
   const hitsOf = (pairs: readonly Pick[]) =>
     pairs.filter((pair) => pair.hit).length;
-  const commonOf = (pairs: readonly Pick[]) =>
-    pairs.filter((pair) => pair.commonWord).length;
+  const commonOf = (picks: readonly Bold[]) =>
+    picks.filter((pick) => pick.commonWord).length;
   const percent = (part: number, whole: number) =>
     `${String(Math.round((100 * part) / whole))}%`;
   const rate = (pairs: readonly Pick[]) =>
@@ -1089,17 +1097,20 @@ function supportReport(settings: Setting[]): string {
     "",
     "A claim is a sentence carrying a linked marker. Held: each figure in it is in a passage it",
     "cites. Missed: one is not. None to check: it has no figure. Every claim on the quote is",
-    "ADR 065's yardstick; the next two are ADR 066's.",
+    "ADR 065's yardstick; the next two are ADR 066's. Judged by neither: no answer pair and no",
+    "figure pair, though the panel can still bold a sentence for it. Common-word bolds: of every",
+    "bold the panel would show, one per claim and cited passage, those resting on common words alone.",
     "",
-    "| Setting | Claims | Held | Missed | None to check | Every claim on the quote | Answer claims on the quote | A figure in the pick | Common-word picks |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Setting | Claims | Held | Missed | None to check | Every claim on the quote | Answer claims on the quote | A figure in the pick | Common-word picks | Judged by neither | Common-word bolds |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const { name, rows } of settings) {
     const claims = claimsIn(rows);
     const checked = claims.filter((claim) => claim.figures.length > 0).length;
     const missed = missedIn(claims);
+    const bolds = boldsIn(rows).filter((bold) => bold.sentence !== null);
     lines.push(
-      `| ${name} | ${String(claims.length)} | ${String(checked - missed)} | ${String(missed)} | ${String(claims.length - checked)} | ${rate(everyPairIn(rows))} | ${rate(answerPairsIn(rows))} | ${rate(figurePairsIn(rows))} | ${String(commonOf(answerPairsIn(rows)))} answer, ${String(commonOf(figurePairsIn(rows)))} figure |`,
+      `| ${name} | ${String(claims.length)} | ${String(checked - missed)} | ${String(missed)} | ${String(claims.length - checked)} | ${rate(everyPairIn(rows))} | ${rate(answerPairsIn(rows))} | ${rate(figurePairsIn(rows))} | ${String(commonOf(answerPairsIn(rows)))} answer, ${String(commonOf(figurePairsIn(rows)))} figure | ${String(claims.filter(judgedByNeither).length)} of ${String(claims.length)} | ${String(commonOf(bolds))} of ${String(bolds.length)} |`,
     );
   }
 

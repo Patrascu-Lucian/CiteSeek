@@ -312,6 +312,11 @@ each of these is reversible and therefore safe to defer.
   sentence before "5 bar", so ADR 066's run picked "…differ by more than" without its figure, the
   only figure miss at eight passages. A bold sentence would stop at the same break.
 
+  ↳ **9 December 2026: the closest sentence reads across it.** `closestSentence` segments the
+  passage with such a break read as a space when the line before ends mid-sentence, so the E07,
+  hotel and payroll sentences are bold whole (ADR 066's amendment). The panel's text still breaks
+  there, so the entry stays open for the display.
+
 ## Measured, for the bundle budget
 
 - **Workspace page initial JS: 694 KB uncompressed** (11 chunks), measured against the
@@ -4265,6 +4270,12 @@ a long passage.
 ↳ **Measured again by the cheaper route, 8 December 2026.** ADR 066 judged on the quote only the
 claims that state the answer, and the rest by their figures: 73 of 73 and 68 of 69 at eight
 passages, which passes its rule. The quote per claim stays unneeded.
+
+↳ **9 December 2026: the common-word flag misses a rare common word.** The E2E's fake reply is
+bolded on "this" alone, which one sentence of its passage holds, so the flag reads it as a real
+pick. `eval/support.md` now counts the claims judged by neither yardstick, which catches such a
+bold. **Revisit if** the next run's count is a large share of its claims: a flag on content words
+rather than on how many sentences hold a word.
 
 ## Three gaps in the scoring tests, 4 December 2026
 

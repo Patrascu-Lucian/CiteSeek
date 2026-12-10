@@ -1,8 +1,8 @@
 # 066 — The closest sentence, judged where it can be judged
 
 **Status**: decided, 8 December 2026: the closest sentence is set in bold. The rule merged before
-the run it judges (#593, 09:56), and the harness that applies it after the rule and before the run
-(#594 and #597), all on 8 December.
+the run it judges (#593, 09:56 UTC), and the harness that applies it after the rule and before
+the run (#594 and #597), all on 8 December.
 
 ## Context
 
@@ -61,6 +61,11 @@ recorded here.
 - a pick on a passage cut mid-sentence by ADR 008's overlap, which can be half a sentence and still
   count.
 
+↳ Since 1.16.1 `eval/support.md` counts the claims judged by neither yardstick, and the common-word
+picks among every bold the panel would show. The flag misses a common word that is rare in its
+passage: the E2E's fake reply is bolded on "this", which one sentence holds. So "judged by neither"
+is the count that bounds the arbitrary bolds.
+
 **The rule, committed before the paid run.** The panel sets the closest sentence in bold if, at
 eight passages and pooled over the runs, both hold:
 
@@ -96,11 +101,39 @@ found nothing to weigh.
 change, and the yardstick made the difference. Every figure a claim states is in a passage it cites,
 62 of 62 at eight passages, now that a code is read whole.
 
+**What the two figures cover.** Both yardsticks judge claims that carry the answer's words or a
+figure, usually the rarest words a claim shares with its passage, and rarity is what the picker
+weighs. So the 100% and 99% say that a stated value finds its sentence. They say little about a
+claim with neither, which is what the legend is for.
+
 ## Consequences
 
-- If it ships, the bold appears on claims of every kind while two kinds are measured, so the legend
-  says it is a guess, not part of the citation.
+- The bold appears on claims of every kind while two kinds are measured, so the legend says it is a
+  guess, not part of the citation. 1.16.0 put the legend where centering the bold scrolled it out of
+  view; since 1.16.1 it stays in view.
 - The pair logic moves from the harness into a pure module with tests, so a yardstick is a reviewed
   function rather than a reading of the report.
 - A sentence a kept line break cuts in half is bolded only to the break, as the E07 sentence would
   be before "5 bar". The parked rule for a line that continues with a digit is the fix.
+
+  ↳ Since 1.16.1 the picker reads across such a break, and the panel still shows it: see the
+  amendment below.
+
+## Amendment, 9 December 2026: the picker reads across a figure break
+
+The release review of 1.16.0 put the one miss's cause in front of readers: the bold stopped where
+the unwrap keeps a break before a line that opens with a digit, one line short of "5 bar" in the
+press manual, and the demo handbook's hotel cap and payroll cut-off were bolded from the figure on,
+without their subject.
+
+`closestSentence` now segments a copy of the passage in which such a break reads as a space, one
+character for one, so the panel's text and every offset stay as they were. A break joins only
+after a line that ends mid-sentence, on a lowercase letter, a comma, a semicolon or a colon, and
+has at least five words, and only before a figure that is not a list marker; a markdown heading
+keeps its break too. Across the demo handbook and the three eval fixtures, it joins exactly three
+breaks: E07, the hotel cap and the payroll cut-off.
+
+I did not repeat the run. Re-picked offline on the passage the run cited, its four missed claims,
+one at eight passages and three with the oracle, now pick the whole E07 sentence, "5 bar"
+included. The other picks were not stored, so the Result above describes the picker as the run
+measured it.

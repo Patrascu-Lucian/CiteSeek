@@ -24,6 +24,20 @@ export function unwrapForDisplay(text: string): string {
 const SENTENCES = new Intl.Segmenter("en", { granularity: "sentence" });
 const WORD = /[\p{L}\p{N}]+/gu;
 
+// "…capped at" / "£180 per night", but not "…in this order:" / "1. Fill".
+const FIGURE_BREAK = /(?<=[\p{Ll},;:])\n(?=\p{Sc}?\d)(?!\d+[.)]\s)/gu;
+
+/** Reads a kept break that continues a sentence before a figure as a space, one
+ * character for one: the segmenter ends a sentence at every break, and
+ * `unwrapForDisplay` keeps these because a list item opens the same way. */
+export function joinFigureBreaks(text: string): string {
+  return text.replace(FIGURE_BREAK, (newline, at: number) => {
+    const line = text.slice(text.lastIndexOf("\n", at - 1) + 1, at);
+    // A heading runs short; a line that broke mid-sentence ran out of width.
+    return line.startsWith("#") || line.split(" ").length < 5 ? newline : " ";
+  });
+}
+
 /** Lowercase words of three letters or more, and any word with a digit in it. */
 export function wordsOf(text: string): Set<string> {
   return new Set(
@@ -41,11 +55,13 @@ export function closestSentence(
   cited: string,
   claim: string,
 ): { start: number; end: number } | null {
-  const sentences = [...SENTENCES.segment(cited)].map(({ segment, index }) => ({
-    start: index + segment.length - segment.trimStart().length,
-    end: index + segment.trimEnd().length,
-    words: wordsOf(segment),
-  }));
+  const sentences = [...SENTENCES.segment(joinFigureBreaks(cited))].map(
+    ({ segment, index }) => ({
+      start: index + segment.length - segment.trimStart().length,
+      end: index + segment.trimEnd().length,
+      words: wordsOf(segment),
+    }),
+  );
   const wanted = wordsOf(claim);
   const holding = new Map<string, number>();
   for (const { words } of sentences) {

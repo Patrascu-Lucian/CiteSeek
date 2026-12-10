@@ -4877,3 +4877,59 @@ four, failing on the code-point version.
 
 - **Lesson**: **a rule that joins lines needs a test for each kind of line that must not join.**
   The list had headings and list items; markdown has tables and quotes too.
+
+## A legend the panel scrolled away, 9 December 2026
+
+- **Issue**: 1.16.0 sets the sentence closest to a claim in bold, and ADR 066 ships it because a
+  legend calls it a guess. The legend rendered at the top of the source text, and the panel
+  centers the bold, so on opening the legend was already scrolled out of view: 12 of 12 opens in
+  the release review, on a desktop and a phone, in both palettes. The E2E asserted `toBeVisible()`,
+  which checks CSS rather than the viewport, and its passage opens the handbook, where nothing
+  scrolls.
+
+- **Fix**: the legend renders outside the scrolling region, between the panel's header and the
+  text, and the bold's screen-reader label reads "Closest sentence, a guess:". A new E2E opens a
+  starter question's citation, 578 px down the handbook, and asserts the bold and the legend
+  `toBeInViewport()`; on the 1.16.0 build the legend's viewport ratio was 0. A component test keeps
+  the legend out of the region.
+
+- **Lesson**: **"visible" in a test means rendered, not in front of the reader.** Text that has to
+  accompany a scrolled-to element needs a viewport assertion, in a case that actually scrolls. The
+  test had neither, so it passed on the defect it existed to catch.
+
+## A parked break the bold put in front of readers, 9 December 2026
+
+- **Issue**: the backlog parked the break the unwrap keeps before a line that opens with a digit
+  until "a reader trips over one". 1.16.0's bold made the trip routine: it stopped at the break,
+  one line short of "5 bar" in the press manual, and bolded the demo handbook's hotel cap and
+  payroll cut-off from the figure on, without their subject. ADR 066's run had recorded the E07
+  case as its one miss; the release review asked whether the trigger had fired.
+
+- **Fix**: `closestSentence` segments a copy in which such a break is a space, one character for
+  one, so the panel's text and the offsets are unchanged. A heading, or a line of under five words,
+  keeps its break, and a list item is never joined. A golden test pins the three breaks it joins
+  across the handbook and the fixtures, and the run's four missed claims, re-picked offline, now
+  hold "5 bar".
+
+- **Lesson**: **a parked limitation's trigger is written for the features of its day.** "If a
+  reader trips over one" was about how the text displays; a feature that reads the same text for a
+  new purpose can fire it on every view, so a release's new readers of old text are a reason to
+  re-read the parked entries about that text.
+
+## A count that missed the claims most likely to get an arbitrary bold, 9 December 2026
+
+- **Issue**: ADR 066 counted common-word picks only among its two yardsticks' pairs, so the report
+  read "0 answer, 0 figure". A claim that neither states the answer nor carries a figure forms no
+  pair, so it was counted nowhere, and its bold is the likeliest to rest on nothing. Found by the
+  1.16.0 release review, which cited the E2E's fake reply as one such claim, "as its comment says".
+
+- **Fix**: the support module returns a bold for every cited passage, judged or not, and
+  `judgedByNeither` names a claim with no pair in either yardstick; the report counts both per
+  setting. The `--fake` run, whose reply states no answer and no figure, reads 66 of 66 claims
+  judged by neither. Running the flag on the E2E's bold then showed the comment wrong: it rests on
+  "this", which one sentence holds, so ADR 066's flag does not call it common. The comment now says
+  what it is, and ADR 066 and the backlog record the flag's gap.
+
+- **Lesson**: **a label taken from a definition is a measurement until someone computes it.** The
+  comment named its bold by ADR 066's term without running ADR 066's check, and the review cited
+  the comment as evidence. The count added for the review's finding was what tested it.
