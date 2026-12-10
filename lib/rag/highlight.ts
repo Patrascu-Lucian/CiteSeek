@@ -34,7 +34,9 @@ export function joinFigureBreaks(text: string): string {
   return text.replace(FIGURE_BREAK, (newline, at: number) => {
     const line = text.slice(text.lastIndexOf("\n", at - 1) + 1, at);
     // A heading runs short; a line that broke mid-sentence ran out of width.
-    return line.startsWith("#") || line.split(" ").length < 5 ? newline : " ";
+    return line.startsWith("#") || line.trim().split(/\s+/).length < 5
+      ? newline
+      : " ";
   });
 }
 
