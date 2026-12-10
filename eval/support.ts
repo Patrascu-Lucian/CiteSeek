@@ -4,11 +4,13 @@ import { isAnswering, overlaps, type Span } from "../lib/rag/eval-metrics.ts";
 import {
   closestSentence,
   highlightForCitation,
+  joinFigureBreaks,
   wordsOf,
 } from "../lib/rag/highlight.ts";
 import { figuresIn, grounds, heldBy } from "./scoring.ts";
 
-// The segmenter `closestSentence` reads a passage with, so the counts agree.
+// Segmented as `closestSentence` reads a passage, figure breaks joined, so the
+// counts agree.
 const SENTENCES = new Intl.Segmenter("en", { granularity: "sentence" });
 
 export type Bold = {
@@ -47,8 +49,8 @@ export type Question = {
 const NO_BOLD: Bold = { sentence: null, commonWord: false };
 
 function isCommonWord(shown: string, sentence: string, claim: string) {
-  const held = [...SENTENCES.segment(shown)].map(({ segment }) =>
-    wordsOf(segment),
+  const held = [...SENTENCES.segment(joinFigureBreaks(shown))].map(
+    ({ segment }) => wordsOf(segment),
   );
   const wanted = wordsOf(claim);
   return [...wordsOf(sentence)]

@@ -202,6 +202,32 @@ describe("claimsOf", () => {
     expect(pick("Claims are paid within 30 days [1].").commonWord).toBe(false);
   });
 
+  it("counts common words over the sentences the picker reads", () => {
+    // Joined at the figure break, "per" is in one sentence of two; cut there,
+    // it would be in two of three, which reads as common.
+    const passage =
+      "The cap is set.\nHotel rooms per stay are capped at\n£180 per night.";
+    const [claim] = claimsOf(
+      "It is charged per person [1].",
+      [
+        {
+          ...source(1, A),
+          charStart: 0,
+          charEnd: passage.length,
+          quote: passage,
+        },
+      ],
+      { ...question, textOf: () => passage },
+    );
+
+    expect(claim!.bolds).toEqual([
+      {
+        sentence: "Hotel rooms per stay are capped at\n£180 per night.",
+        commonWord: false,
+      },
+    ]);
+  });
+
   it("counts a hit on any of the question's quotes", () => {
     const [claim] = claimsOf(
       "Claims are paid within 30 days [1].",

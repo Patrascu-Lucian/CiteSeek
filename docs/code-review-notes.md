@@ -4933,3 +4933,18 @@ four, failing on the code-point version.
 - **Lesson**: **a label taken from a definition is a measurement until someone computes it.** The
   comment named its bold by ADR 066's term without running ADR 066's check, and the review cited
   the comment as evidence. The count added for the review's finding was what tested it.
+
+## A mirror the picker's change left behind, 10 December 2026
+
+- **Issue**: 1.16.1's `closestSentence` segments a passage with its figure breaks joined. The
+  support harness's common-word check exists to count over the same sentences, and its comment
+  said so, but it kept segmenting the raw passage. Only the three joined passages differ, so no
+  result moved. Found by the 1.16.1 release review.
+
+- **Fix**: the check segments `joinFigureBreaks(shown)`. A test pins a passage where the two
+  readings disagree: cut at "…capped at" / "£180 per night", "per" is in two sentences of three and
+  reads as common; joined, as the picker reads it, it is in one of two.
+
+- **Lesson**: **a comment that says two things agree is a coupling, and changing one side means
+  searching for the other.** The comment named `closestSentence`, so a search for that name, made
+  when its segmentation changed, would have found it.
