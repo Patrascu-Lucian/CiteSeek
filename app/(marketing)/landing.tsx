@@ -37,7 +37,7 @@ const DESKTOP_FRAME = {
 const PHONE_FRAME = { width: 390, height: 488, sizes: "100vw" } as const;
 
 const FRAME_ALT =
-  "The source panel for citation 1: the sentence from the answer it supports, then the passage it cites, highlighted, with its page number";
+  "The source panel for citation 1: the sentence from the answer it supports, then the passage it cites, highlighted, with its page number and the closest sentence in bold, labeled a guess";
 
 function Frame({
   desktop,
@@ -88,8 +88,8 @@ const PROOF = [
   // Not "the pure core", which the README defines as including `lib/local`:
   // the mutation run covers retrieval and answering only.
   {
-    value: "92.37%",
-    label: "of 1433 mutants caught in retrieval and answering",
+    value: "92.38%",
+    label: "of 1435 mutants caught in retrieval and answering",
   },
 ] as const;
 

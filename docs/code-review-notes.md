@@ -4933,3 +4933,48 @@ four, failing on the code-point version.
 - **Lesson**: **a label taken from a definition is a measurement until someone computes it.** The
   comment named its bold by ADR 066's term without running ADR 066's check, and the review cited
   the comment as evidence. The count added for the review's finding was what tested it.
+
+## A mirror the picker's change left behind, 10 December 2026
+
+- **Issue**: 1.16.1's `closestSentence` segments a passage with its figure breaks joined. The
+  support harness's common-word check exists to count over the same sentences, and its comment
+  said so, but it kept segmenting the raw passage. Only the three joined passages differ, so no
+  result moved. Found by the 1.16.1 release review.
+
+- **Fix**: the check segments `joinFigureBreaks(shown)`. A test pins a passage where the two
+  readings disagree: cut at "…capped at" / "£180 per night", "per" is in two sentences of three and
+  reads as common; joined, as the picker reads it, it is in one of two.
+
+- **Lesson**: **a comment that says two things agree is a coupling, and changing one side means
+  searching for the other.** The comment named `closestSentence`, so a search for that name, made
+  when its segmentation changed, would have found it.
+
+## A guard that counted spaces, 10 December 2026
+
+- **Issue**: 1.16.1's `joinFigureBreaks` keeps a break after a line of under five words, which
+  stands in for a heading, and it counted the words with `line.split(" ")`. A leading or doubled
+  space adds an empty string, so an indented or double-spaced four-word line passed as five. No line
+  in today's documents does that. Found by the 1.16.1 release review.
+
+- **Fix**: `line.trim().split(/\s+/)`. Two rows, an indented four-word line and one with a doubled
+  space, failed first, and the golden test over the handbook and the fixtures passed unchanged, so
+  no bold on the demo moves.
+
+- **Lesson**: **the guard was written to dodge a mutant, not to count words.** `trim()` looked like
+  a mutant no test could kill, since no line today starts with a space; the answer was a test with a
+  line that does. A mutant without a killing test is usually a missing case, not a reason to bend
+  the code around it.
+
+## A heading check that read a different line from its neighbor, 11 December 2026
+
+- **Issue**: #611 trimmed a line before counting its words, but `joinFigureBreaks` still asked the
+  untrimmed line whether it opens a markdown heading. CommonMark allows up to three spaces before a
+  heading's `#`, so an indented heading of five words or more, followed by a line that opens with a
+  figure, would have been joined. No text today has one. Found by the 1.16.2 release review.
+
+- **Fix**: the line is trimmed once, where it is sliced, and both checks read the trimmed line. A
+  row with a heading indented by three spaces failed first, and the golden test passed unchanged.
+
+- **Lesson**: **two checks on the same input should read the same input.** #611's trim lived inside
+  the word count's own expression, which left its neighbor reading the raw line; normalizing once,
+  before either check, keeps them from drifting apart.
