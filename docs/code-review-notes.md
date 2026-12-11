@@ -4964,3 +4964,17 @@ four, failing on the code-point version.
   a mutant no test could kill, since no line today starts with a space; the answer was a test with a
   line that does. A mutant without a killing test is usually a missing case, not a reason to bend
   the code around it.
+
+## A heading check that read a different line from its neighbor, 11 December 2026
+
+- **Issue**: #611 trimmed a line before counting its words, but `joinFigureBreaks` still asked the
+  untrimmed line whether it opens a markdown heading. CommonMark allows up to three spaces before a
+  heading's `#`, so an indented heading of five words or more, followed by a line that opens with a
+  figure, would have been joined. No text today has one. Found by the 1.16.2 release review.
+
+- **Fix**: the line is trimmed once, where it is sliced, and both checks read the trimmed line. A
+  row with a heading indented by three spaces failed first, and the golden test passed unchanged.
+
+- **Lesson**: **two checks on the same input should read the same input.** #611's trim lived inside
+  the word count's own expression, which left its neighbor reading the raw line; normalizing once,
+  before either check, keeps them from drifting apart.
