@@ -438,6 +438,10 @@ describe("joinFigureBreaks", () => {
       "after a markdown heading",
       "Codes follow.\n## What to do when it stops\n2 bar is the threshold.",
     ],
+    [
+      "after a markdown heading indented by three spaces",
+      "Codes follow.\n   ## What to do when it stops\n2 bar is the threshold.",
+    ],
   ])("keeps the break %s", (_, text) => {
     expect(joinFigureBreaks(text)).toBe(text);
   });
