@@ -53,6 +53,27 @@ async function waitUntilStill(page: Page, selector: string) {
   }
 }
 
+/** A palette flip starts CSS transitions, and a shot taken mid-transition mixes
+ * the two palettes: a frame for them to start, then wait for them to end. */
+async function setPalette(page: Page, colorScheme: "light" | "dark") {
+  await page.emulateMedia({ colorScheme });
+  await page.evaluate(
+    () =>
+      new Promise<number>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          !(animation instanceof CSSTransition) ||
+          animation.playState !== "running",
+      ),
+  );
+}
+
 async function frame(
   page: Page,
   name: string,
@@ -93,10 +114,10 @@ try {
 
   console.log(`Shooting ${BASE_URL}`);
 
-  /** One pass per theme in its own context: a guest's transcript lives in browser
-   * state, so the dark frame cannot be a reload of the light one. */
-  const capture = async (theme: "light" | "dark", names: readonly string[]) => {
-    const landing = names.includes("landing");
+  /** One question per pixel density: `system` leaves the palette to
+   * `prefers-color-scheme` (ADR 018), so `emulateMedia` flips it in place. */
+  const capture = async (target: "readme" | "landing") => {
+    const landing = target === "landing";
     const context = await browser.newContext({
       ...devices["Desktop Chrome"],
       viewport: VIEWPORT,
@@ -107,13 +128,11 @@ try {
       // narrows the panel to 380 at phone width.
       isMobile: landing,
       baseURL: BASE_URL,
+      colorScheme: "light",
     });
 
-    // Set before the first navigation: the server reads this cookie and renders
-    // the class on the first byte (ADR 018), so a later reload would be a second
-    // request rather than a repaint.
     await context.addCookies([
-      { name: THEME_COOKIE, value: theme, url: BASE_URL },
+      { name: THEME_COOKIE, value: "system", url: BASE_URL },
     ]);
 
     const page = await context.newPage();
@@ -155,7 +174,7 @@ try {
         window.scrollTo(0, 0);
       });
 
-      if (names.includes("answer")) await shot("answer");
+      if (!landing) await shot("answer");
 
       await chip.click();
 
@@ -176,26 +195,27 @@ try {
         );
       }
 
-      if (names.includes("source")) await shot("source");
-      if (names.includes("dark")) await shot("dark");
-
       if (landing) {
-        const suffix = theme === "dark" ? "-dark" : "";
-
-        await frame(page, `landing-desktop${suffix}`, LANDING_DESKTOP);
+        await frame(page, "landing-desktop", LANDING_DESKTOP);
+        await setPalette(page, "dark");
+        await frame(page, "landing-desktop-dark", LANDING_DESKTOP);
         await page.setViewportSize(devices["iPhone 12"].viewport);
         await waitUntilStill(page, "[role='dialog']");
-        await frame(page, `landing-phone${suffix}`, LANDING_PHONE);
+        await frame(page, "landing-phone-dark", LANDING_PHONE);
+        await setPalette(page, "light");
+        await frame(page, "landing-phone", LANDING_PHONE);
+      } else {
+        await shot("source");
+        await setPalette(page, "dark");
+        await shot("dark");
       }
     } finally {
       await context.close();
     }
   };
 
-  await capture("light", ["answer", "source"]);
-  await capture("dark", ["dark"]);
-  await capture("light", ["landing"]);
-  await capture("dark", ["landing"]);
+  await capture("readme");
+  await capture("landing");
 
   console.log(`\nSeven shots in ${OUTPUT_DIR}. Open them — a wrong crop or a`);
   console.log("half-written sentence is not something any assertion reports.");
