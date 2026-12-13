@@ -4228,6 +4228,10 @@ pixel density with the theme cookie set to `system`, switching palettes with
 `prefers-color-scheme` (`lib/theme/theme.ts`). That also halves the questions, at the cost of the
 header's theme switch showing System in the README shots.
 
+↳ **Done, 13 December 2026, as described.** `pnpm demo:shots` asks once per pixel density and flips
+the palette in place, waiting out the transitions the flip starts, so each light and dark pair
+quotes one answer, from two questions instead of four.
+
 **Ideas from the same review:** center the desktop frame between 640 and 1023px, where it is 576px
 wide in a column of almost 1000; end the clip between two lines, or fade it, so the bottom line is
 not sliced; shoot the phone frame at 3× for the phones that are; and let the figure link to `/demo`,
