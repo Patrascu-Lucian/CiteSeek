@@ -4993,3 +4993,17 @@ four, failing on the code-point version.
 - **Lesson**: **a pinned list pins what it was given, not what it describes.** The test compared
   the sitemap with a copy of itself, so a page added later passed both. Deriving the expectation
   from the routes is what makes a new page fail until it is listed.
+
+## A favicon the proxy expected and nothing served, 14 December 2026
+
+- **Issue**: the proxy's matcher has excluded `favicon.ico` since it was written, as Next's examples
+  do, but no such file existed. Pages declare `/icon.png`, so browsers never noticed, and the bare
+  `/favicon.ico`, which some crawlers and feed readers ask for anyway, fell through to the HTML 404
+  page. Found by the live check of production on 13 December.
+
+- **Fix**: an `app/favicon.ico` made once from `app/icon.png`, at 16, 32 and 48 px, each a PNG
+  inside the `.ico`. A smoke test that `/favicon.ico` answers 200 with an image failed first, and
+  the maintenance spec checks it still serves while the site is held down, as `/icon.png` does.
+
+- **Lesson**: **an exclusion in a matcher is not an asset.** The matcher read as if the path were
+  served; only a request to it said otherwise.
