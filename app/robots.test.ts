@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { SIDE_EFFECT_ROUTES } from "@/lib/links";
@@ -39,10 +41,31 @@ describe("what the sitemap offers", () => {
     expect(urls.map((url) => new URL(url).pathname).sort()).toEqual([
       "/",
       "/about",
+      "/contact",
       "/local",
       "/privacy",
       "/terms",
     ]);
+  });
+
+  // The list above pins what it was given: /contact, added after it, was missing
+  // from both for three months. This one reads the routes instead.
+  it("lists every page in the marketing route group", () => {
+    const route = (file: string) => {
+      const folder = dirname(file).split(sep).join("/");
+      return folder === "." ? "/" : `/${folder}`;
+    };
+    const pages = readdirSync(join(import.meta.dirname, "(marketing)"), {
+      recursive: true,
+    })
+      .map(String)
+      .filter((file) => file.endsWith("page.tsx"))
+      .map(route);
+
+    expect(pages.length).toBeGreaterThan(0);
+    expect(urls.map((url) => new URL(url).pathname)).toEqual(
+      expect.arrayContaining(pages),
+    );
   });
 
   /* A sitemap and a disallow rule that disagree is a worse signal than either

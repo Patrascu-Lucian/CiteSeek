@@ -4978,3 +4978,18 @@ four, failing on the code-point version.
 - **Lesson**: **two checks on the same input should read the same input.** #611's trim lived inside
   the word count's own expression, which left its neighbor reading the raw line; normalizing once,
   before either check, keeps them from drifting apart.
+
+## A page the sitemap never learned about, 13 December 2026
+
+- **Issue**: `app/sitemap.ts` lists everything a stranger can read without an account, and
+  `app/robots.test.ts` pins that list. `/contact` arrived three weeks after both (#321, 6
+  September), linked from every footer, and joined neither, so for three months the sitemap left
+  out a public page. Found by the live check of production on 13 December.
+
+- **Fix**: `/contact` in `PUBLIC_PATHS` and in the pinned list, and a second test that reads the
+  marketing route group from disk and expects each of its pages in the sitemap. With `/contact`
+  removed, both fail.
+
+- **Lesson**: **a pinned list pins what it was given, not what it describes.** The test compared
+  the sitemap with a copy of itself, so a page added later passed both. Deriving the expectation
+  from the routes is what makes a new page fail until it is listed.
