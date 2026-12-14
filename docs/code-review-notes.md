@@ -5001,9 +5001,26 @@ four, failing on the code-point version.
   `/favicon.ico`, which some crawlers and feed readers ask for anyway, fell through to the HTML 404
   page. Found by the live check of production on 13 December.
 
-- **Fix**: an `app/favicon.ico` made once from `app/icon.png`, at 16, 32 and 48 px, each a PNG
-  inside the `.ico`. A smoke test that `/favicon.ico` answers 200 with an image failed first, and
-  the maintenance spec checks it still serves while the site is held down, as `/icon.png` does.
+- **Fix**: a `public/favicon.ico`, rendered by `pnpm brand:icons` from the same `mark.svg` as the
+  other icons, at 16, 32 and 48 px, each a PNG inside the `.ico`. A smoke test that `/favicon.ico`
+  answers 200 with an image failed first, and the maintenance spec checks it still serves while the
+  site is held down, as the other icons do.
 
 - **Lesson**: **an exclusion in a matcher is not an asset.** The matcher read as if the path were
   served; only a request to it said otherwise.
+
+## A static file that turned out to be a declaration, 14 December 2026
+
+- **Issue**: the first fix above put the favicon in `app/`. In the App Router that is a metadata
+  file convention, not a static file: Next declared it first in every page's head, and Chromium's
+  tab switched from `icon.png` to it. It was also made once by a throwaway script, so the next
+  `pnpm brand:icons` would have left Chromium's tabs on the old mark. Found by the 1.16.3 release
+  review, which loaded a page behind a logging proxy and saw the tab fetch the `.ico`.
+
+- **Fix**: the file moved to `public/`, which serves it at the bare path without declaring it, and
+  `brand:icons` renders it with the other icons. A smoke test that the head declares only
+  `icon.png` failed first, with two icons declared.
+
+- **Lesson**: **in the App Router, where a file lives is part of what it does.**
+  `public/favicon.ico` is a file; `app/favicon.ico` is a declaration in every page. And an asset
+  made by a throwaway script is one no regeneration will reach.
