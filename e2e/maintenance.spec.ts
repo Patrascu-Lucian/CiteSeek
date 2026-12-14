@@ -86,6 +86,7 @@ test.describe("with the site held down", () => {
     // Excluded by the proxy matcher, so a 503 here would take the icon and the
     // stylesheet down with the rest and leave an unstyled holding page.
     expect((await request.get("/icon.png")).status()).toBe(200);
+    expect((await request.get("/favicon.ico")).status()).toBe(200);
 
     await page.goto("/");
     const stylesheet = await page

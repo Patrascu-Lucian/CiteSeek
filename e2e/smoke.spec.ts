@@ -553,4 +553,11 @@ test.describe("what crawlers are given", () => {
     // The one a crawl would otherwise turn into a session per visit.
     expect(body).not.toContain("/demo");
   });
+
+  // Asked for by some crawlers and feed readers whatever the page declares.
+  test("serves an icon at the bare favicon path", async ({ request }) => {
+    const response = await request.get("/favicon.ico");
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toMatch(/^image\//);
+  });
 });
