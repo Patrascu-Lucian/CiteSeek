@@ -560,4 +560,12 @@ test.describe("what crawlers are given", () => {
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toMatch(/^image\//);
   });
+
+  test("declares only the app icon for the tab", async ({ page }) => {
+    await page.goto("/");
+    const icons = page.locator('link[rel="icon"]');
+
+    await expect(icons).toHaveCount(1);
+    await expect(icons).toHaveAttribute("href", /^\/icon\.png/);
+  });
 });
