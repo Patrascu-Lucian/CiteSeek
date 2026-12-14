@@ -4986,9 +4986,9 @@ four, failing on the code-point version.
   September), linked from every footer, and joined neither, so for three months the sitemap left
   out a public page. Found by the live check of production on 13 December.
 
-- **Fix**: `/contact` in `PUBLIC_PATHS` and in the pinned list, and a second test that reads the
-  marketing route group from disk and expects each of its pages in the sitemap. With `/contact`
-  removed, both fail.
+- **Fix**: `/contact` in `PUBLIC_PATHS`, and in place of the pinned list, a test that reads every
+  page the app routes and requires each to be listed or named as not listed, with nothing else in
+  the sitemap. With `/contact` removed, it fails.
 
 - **Lesson**: **a pinned list pins what it was given, not what it describes.** The test compared
   the sitemap with a copy of itself, so a page added later passed both. Deriving the expectation
@@ -5024,3 +5024,20 @@ four, failing on the code-point version.
 - **Lesson**: **in the App Router, where a file lives is part of what it does.**
   `public/favicon.ico` is a file; `app/favicon.ico` is a declaration in every page. And an asset
   made by a throwaway script is one no regeneration will reach.
+
+## A route test that read one folder, 14 December 2026
+
+- **Issue**: #618's second sitemap test read only `app/(marketing)`, yet its note said deriving the
+  expectation from the routes makes a new page fail until it is listed. `/local` already lives in
+  `app/(app)`, so a public page added there passed, and a page deleted with its sitemap entry left
+  behind passed too. It also matched any file ending in `page.tsx`. Found by the 1.16.3 release
+  review, which added a page and deleted one in a scratch copy and watched all eight tests pass.
+
+- **Fix**: one test walks every `page.tsx` under `app/`, by its exact name, drops route groups and
+  private folders, and requires every route to be in the sitemap or named as not listed, with
+  nothing else in the sitemap. A page added outside `(marketing)` and a stale `/terms` entry both
+  fail it now; a `landing-page.tsx` in a private folder does not.
+
+- **Lesson**: **a guard's claim needs the same falsification as the code it guards.** The note
+  described what the test was for, not what it read; adding a page in another folder was the
+  experiment that showed the difference.
