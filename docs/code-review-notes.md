@@ -5041,3 +5041,16 @@ four, failing on the code-point version.
 - **Lesson**: **a guard's claim needs the same falsification as the code it guards.** The note
   described what the test was for, not what it read; adding a page in another folder was the
   experiment that showed the difference.
+
+## A rule no check enforced, 14 December 2026
+
+- **Issue**: ADR 067 decided that tab titles carry no user content, a rule about code not yet
+  written, and nothing would stop the next page from computing its title. The CI workflow's own
+  comment says "a bar no job checks is documentation". Found by the 1.16.3 release review.
+
+- **Fix**: `app/tab-titles.test.ts` fails if a page computes its metadata, a script sets
+  `document.title`, or a component renders a `<title>`, which React 19 hoists into the head. Each
+  pattern, planted in a probe file, failed its test.
+
+- **Lesson**: **a decision about future code needs a check, or it is a wish.** The ADR records why;
+  the test is what the next change meets first.
