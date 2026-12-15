@@ -4,7 +4,14 @@ import { siteUrl } from "@/lib/site-url";
 
 /** Everything a stranger can read without an account, and nothing else — a
  * sitemap listing pages that 404 for the crawler is a worse signal than none. */
-const PUBLIC_PATHS = ["/", "/about", "/local", "/privacy", "/terms"] as const;
+const PUBLIC_PATHS = [
+  "/",
+  "/about",
+  "/contact",
+  "/local",
+  "/privacy",
+  "/terms",
+] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = siteUrl();

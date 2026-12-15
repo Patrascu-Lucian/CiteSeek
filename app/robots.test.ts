@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { basename, dirname, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { SIDE_EFFECT_ROUTES } from "@/lib/links";
@@ -34,15 +36,43 @@ describe("what crawlers are told to skip", () => {
   });
 });
 
+/** Every page the app routes, as its path: route groups dropped, dynamic
+ * segments as written, and private `_` folders skipped, as Next skips them. */
+function routedPages(): string[] {
+  return readdirSync(import.meta.dirname, { recursive: true })
+    .map(String)
+    .filter((file) => basename(file) === "page.tsx")
+    .map((file) => dirname(file).split(sep))
+    .filter((segments) => !segments.some((segment) => segment.startsWith("_")))
+    .map((segments) => {
+      const path = segments.filter(
+        (segment) => segment !== "." && !/^\(.+\)$/.test(segment),
+      );
+      return `/${path.join("/")}`;
+    })
+    .sort();
+}
+
+/** Never offered to a crawler: signed-in pages, the steps of signing in, and
+ * the holding page. */
+const NOT_LISTED = [
+  "/account",
+  "/check-your-email",
+  "/demo-unavailable",
+  "/maintenance",
+  "/sign-in",
+  "/w/[workspaceId]",
+  "/w/[workspaceId]/c/[chatId]",
+  "/w/[workspaceId]/usage",
+];
+
 describe("what the sitemap offers", () => {
-  it("lists only pages a stranger can read", () => {
-    expect(urls.map((url) => new URL(url).pathname).sort()).toEqual([
-      "/",
-      "/about",
-      "/local",
-      "/privacy",
-      "/terms",
-    ]);
+  // A list pinned by hand let /contact go unlisted for three months: every page
+  // the app routes now has to be listed, or named above as not listed.
+  it("lists or names every page the app routes, and nothing else", () => {
+    const listed = urls.map((url) => new URL(url).pathname);
+
+    expect([...listed, ...NOT_LISTED].sort()).toEqual(routedPages());
   });
 
   /* A sitemap and a disallow rule that disagree is a worse signal than either

@@ -4978,3 +4978,79 @@ four, failing on the code-point version.
 - **Lesson**: **two checks on the same input should read the same input.** #611's trim lived inside
   the word count's own expression, which left its neighbor reading the raw line; normalizing once,
   before either check, keeps them from drifting apart.
+
+## A page the sitemap never learned about, 13 December 2026
+
+- **Issue**: `app/sitemap.ts` lists everything a stranger can read without an account, and
+  `app/robots.test.ts` pins that list. `/contact` arrived three weeks after both (#321, 6
+  September), linked from every footer, and joined neither, so for three months the sitemap left
+  out a public page. Found by the live check of production on 13 December.
+
+- **Fix**: `/contact` in `PUBLIC_PATHS`, and in place of the pinned list, a test that reads every
+  page the app routes and requires each to be listed or named as not listed, with nothing else in
+  the sitemap. With `/contact` removed, it fails.
+
+- **Lesson**: **a pinned list pins what it was given, not what it describes.** The test compared
+  the sitemap with a copy of itself, so a page added later passed both. Deriving the expectation
+  from the routes is what makes a new page fail until it is listed.
+
+## A favicon the proxy expected and nothing served, 14 December 2026
+
+- **Issue**: the proxy's matcher has excluded `favicon.ico` since it was written, as Next's examples
+  do, but no such file existed. Pages declare `/icon.png`, so browsers never noticed, and the bare
+  `/favicon.ico`, which some crawlers and feed readers ask for anyway, fell through to the HTML 404
+  page. Found by the live check of production on 13 December.
+
+- **Fix**: a `public/favicon.ico`, rendered by `pnpm brand:icons` from the same `mark.svg` as the
+  other icons, at 16, 32 and 48 px, each a PNG inside the `.ico`. A smoke test that `/favicon.ico`
+  answers 200 with an image failed first, and the maintenance spec checks it still serves while the
+  site is held down, as the other icons do.
+
+- **Lesson**: **an exclusion in a matcher is not an asset.** The matcher read as if the path were
+  served; only a request to it said otherwise.
+
+## A static file that turned out to be a declaration, 14 December 2026
+
+- **Issue**: the first fix above put the favicon in `app/`. In the App Router that is a metadata
+  file convention, not a static file: Next declared it first in every page's head, and Chromium's
+  tab switched from `icon.png` to it. It was also made once by a throwaway script, so the next
+  `pnpm brand:icons` would have left Chromium's tabs on the old mark. Found by the 1.16.3 release
+  review, which loaded a page behind a logging proxy and saw the tab fetch the `.ico`.
+
+- **Fix**: the file moved to `public/`, which serves it at the bare path without declaring it, and
+  `brand:icons` renders it with the other icons. A smoke test that the head declares only
+  `icon.png` failed first, with two icons declared.
+
+- **Lesson**: **in the App Router, where a file lives is part of what it does.**
+  `public/favicon.ico` is a file; `app/favicon.ico` is a declaration in every page. And an asset
+  made by a throwaway script is one no regeneration will reach.
+
+## A route test that read one folder, 14 December 2026
+
+- **Issue**: #618's second sitemap test read only `app/(marketing)`, yet its note said deriving the
+  expectation from the routes makes a new page fail until it is listed. `/local` already lives in
+  `app/(app)`, so a public page added there passed, and a page deleted with its sitemap entry left
+  behind passed too. It also matched any file ending in `page.tsx`. Found by the 1.16.3 release
+  review, which added a page and deleted one in a scratch copy and watched all eight tests pass.
+
+- **Fix**: one test walks every `page.tsx` under `app/`, by its exact name, drops route groups and
+  private folders, and requires every route to be in the sitemap or named as not listed, with
+  nothing else in the sitemap. A page added outside `(marketing)` and a stale `/terms` entry both
+  fail it now; a `landing-page.tsx` in a private folder does not.
+
+- **Lesson**: **a guard's claim needs the same falsification as the code it guards.** The note
+  described what the test was for, not what it read; adding a page in another folder was the
+  experiment that showed the difference.
+
+## A rule no check enforced, 14 December 2026
+
+- **Issue**: ADR 067 decided that tab titles carry no user content, a rule about code not yet
+  written, and nothing would stop the next page from computing its title. The CI workflow's own
+  comment says "a bar no job checks is documentation". Found by the 1.16.3 release review.
+
+- **Fix**: `app/tab-titles.test.ts` fails if a page computes its metadata, a script sets
+  `document.title`, or a component renders a `<title>`, which React 19 hoists into the head. Each
+  pattern, planted in a probe file, failed its test.
+
+- **Lesson**: **a decision about future code needs a check, or it is a wish.** The ADR records why;
+  the test is what the next change meets first.
