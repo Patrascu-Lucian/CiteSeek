@@ -209,10 +209,12 @@ describe("the overrides", () => {
     ).toEqual([]);
   });
 
-  it("keep vite above the five advisories fixed in 8.1.6", () => {
-    const below = (version: string) =>
-      version.localeCompare("8.1.6", undefined, { numeric: true }) < 0;
+  // GHSA-p4f5-76q4-ffq7's fix is in Rolldown 1.2.17, not in vite itself.
+  it("keep vite at 8.3.7 or above, and its Rolldown at 1.2.17 or above", () => {
+    const below = (floor: string) => (version: string) =>
+      version.localeCompare(floor, undefined, { numeric: true }) < 0;
 
-    expect(versionsOf("vite").filter(below)).toEqual([]);
+    expect(versionsOf("vite").filter(below("8.3.7"))).toEqual([]);
+    expect(versionsOf("rolldown").filter(below("1.2.17"))).toEqual([]);
   });
 });

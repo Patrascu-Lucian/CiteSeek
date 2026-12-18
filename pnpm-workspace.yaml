@@ -64,11 +64,11 @@ overrides:
   # postinstall, denied in allowBuilds above — so this is one copy and a floor,
   # not a fix for anything we run.
   adm-zip: ^0.6.1
-  # Dev only, through vitest and @vitejs/plugin-react. 8.1.6 clears five
-  # advisories: three in launch-editor's Windows command line, a file outside
-  # `server.fs.allow` served, and a cross-origin script. Vitest starts no dev
-  # server outside UI or browser mode, so the floor is hygiene, not exposure.
-  vite: ^8.1.6
+  # Dev only, through vitest and @vitejs/plugin-react. 8.3.7 pulls in the
+  # Rolldown that fixes GHSA-p4f5-76q4-ffq7, remote code execution through
+  # an unescaped module ID. Vitest starts no dev server outside UI or browser
+  # mode, so the floor is hygiene, not exposure.
+  vite: ^8.3.7
   # Dev only: Stryker 10.1.1 pins minimatch 10, which GHSA-g3hv-75wg-m249
   # affects below 11.0.1. Scoped to it: eslint's 3.x copies sit below the
   # range, and 11 is not the API they were written against. shadcn's copy was
