@@ -77,6 +77,9 @@ export function WorkspaceShell({
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const [source, setSource] = useState<SourceTarget | null>(null);
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
   // Memoized: the panel's effect depends on it, so a new function each render
   // would refetch the document on every keystroke elsewhere on the page.
@@ -151,7 +154,9 @@ export function WorkspaceShell({
         (listed === null || listed.some(({ id }) => id === documentId))
       ) {
         stillHere(RELOAD_TO_CHECK);
+        return;
       }
+      setDeletedIds((ids) => new Set(ids).add(documentId));
     } catch {
       stillHere("Could not reach the server, so nothing was deleted.");
     } finally {
@@ -363,6 +368,7 @@ export function WorkspaceShell({
       <SourcePanel
         target={source}
         loadText={loadDocumentText}
+        deletedIds={deletedIds}
         onClose={() => setSource(null)}
       />
     </>

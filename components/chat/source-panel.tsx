@@ -39,10 +39,14 @@ export type LoadState =
 export function SourcePanel({
   target,
   loadText,
+  deletedIds,
   onClose,
 }: {
   target: SourceTarget | null;
   loadText: LoadDocumentText;
+  /** Deleted on this page: text loaded for them before the delete is stale,
+   * and asking again could only return the 404. */
+  deletedIds?: ReadonlySet<string>;
   onClose: () => void;
 }) {
   const id = useId();
@@ -92,7 +96,12 @@ export function SourcePanel({
         {/* Keyed by document so a citation from another source remounts clean,
           rather than resetting state inside the fetch effect and rendering one
           frame of the previous document's text. */}
-        <SourceBody key={documentId} target={target} loadText={loadText} />
+        <SourceBody
+          key={documentId}
+          target={target}
+          loadText={loadText}
+          deleted={deletedIds?.has(documentId) ?? false}
+        />
       </SheetContent>
     </Sheet>
   );
@@ -101,11 +110,16 @@ export function SourcePanel({
 function SourceBody({
   target,
   loadText,
+  deleted,
 }: {
   target: SourceTarget;
   loadText: LoadDocumentText;
+  deleted: boolean;
 }) {
-  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [loaded, setLoaded] = useState<LoadState>({ status: "loading" });
+  const state: LoadState = deleted
+    ? { status: "unavailable", reason: "deleted" }
+    : loaded;
   const markRef = useRef<HTMLElement>(null);
   const boldRef = useRef<HTMLElement>(null);
 
@@ -123,9 +137,9 @@ function SourceBody({
       try {
         const next = await loadText(documentId);
 
-        if (current) setState(next);
+        if (current) setLoaded(next);
       } catch {
-        if (current) setState({ status: "error" });
+        if (current) setLoaded({ status: "error" });
       }
     })();
 
