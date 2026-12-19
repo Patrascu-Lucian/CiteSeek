@@ -5054,3 +5054,21 @@ four, failing on the code-point version.
 
 - **Lesson**: **a decision about future code needs a check, or it is a wish.** The ADR records why;
   the test is what the next change meets first.
+
+## A panel that outlived its document, 18 December 2026
+
+- **Issue**: deleting a document while its citation was open left the panel showing its text, and
+  clicking the citation again changed nothing until a reload. `remove()` in the workspace shell
+  refreshed the document list and never told the panel, and the panel's body is keyed by document,
+  so the same document never fetched again. The server was right all along: after a reload the
+  panel said the document was deleted. I found it in my live check of 1.16.4, deleting the PDF I had
+  uploaded to try unpdf 3.1.0.
+
+- **Fix**: once a delete is confirmed, the shell adds the document to the ones deleted on the page,
+  and the panel shows the deleted state for them without asking the server again. A 404 the list
+  cannot confirm, as when the session has ended, marks nothing. Three shell tests, each failing on
+  its own mutant: the open document deleted, another document deleted, a delete left unconfirmed.
+
+- **Lesson**: **a view that keeps what it loaded has to hear about every delete, not only the list
+  that shows it.** The panel was right about any document it had not loaded yet, which is why no
+  test noticed: none deleted a document while its text was on screen.
