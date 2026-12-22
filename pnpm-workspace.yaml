@@ -42,7 +42,7 @@ overrides:
   # sharp was already here via next, so this collapses two copies into one. The
   # floor follows its bundled decoders: 0.35.4 for libheif (GHSA-2jg2-4ch7-h545,
   # AVIF), 0.35.5 for librsvg (GHSA-wq5f-xc86-pv6w, SVG). `next/image` invokes it,
-  # on two PNGs committed here — neither advisory's format, and nothing a reader
+  # on four PNGs committed here — neither advisory's format, and nothing a reader
   # supplies — so the floor is hygiene, not exposure. 0.35.6 is next 16.5's own:
   # below it, a bump left @huggingface/transformers on a second copy.
   sharp: ^0.35.6
@@ -69,7 +69,7 @@ overrides:
   # an unescaped module ID. Vitest starts no dev server outside UI or browser
   # mode, so the floor is hygiene, not exposure.
   vite: ^8.3.7
-  # Dev only: Stryker 10.1.1 pins minimatch 10, which GHSA-g3hv-75wg-m249
+  # Dev only: Stryker 10.2.0 pins minimatch 10, which GHSA-g3hv-75wg-m249
   # affects below 11.0.1. Scoped to it: eslint's 3.x copies sit below the
   # range, and 11 is not the API they were written against. shadcn's copy was
   # cleared by shadcn 4.23.1, not by this; the lockfile test covers both.
@@ -80,6 +80,7 @@ overrides:
   "minimatch@>=11.0.6 <11.0.10": ^11.0.10
   # Command injection on Windows through batch files (GHSA-ghv9-86vm-4v8m),
   # fixed in 7.1.0. Only the affected 7.0.x requests, so a dependent on 8.x is
-  # not held back; the lockfile test also covers 6.x. In production only
-  # through @ai-sdk/mcp, which the app never imports and no deploy traces.
+  # not held back; the lockfile test also covers 6.x. Deployed since ai 7.1.15,
+  # in a chunk only an AI Gateway token refresh loads, and the app never calls
+  # the gateway. No trace names it: Next bundles it.
   "cross-spawn@>=7.0.0 <7.1.0": ^7.1.0

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatUIMessage } from "@/lib/ai/types";
+import type { ChatSource, ChatUIMessage } from "@/lib/ai/types";
 import type { DocumentSummary } from "@/lib/documents/queries";
 
 import { ChatSection } from "./chat-section";
@@ -554,6 +554,156 @@ describe("a delete or retry that fails", () => {
     expect(
       screen.queryByText("The database is unavailable."),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("an open source whose document is deleted", () => {
+  const TEXT = "Travel policy. Expenses are reimbursed within 30 days.";
+
+  const SOURCE: ChatSource = {
+    marker: 1,
+    chunkId: "chunk-1",
+    documentId: "doc-1",
+    filename: "handbook.pdf",
+    pageNumber: 3,
+    charStart: 15,
+    charEnd: 54,
+    quote: "Expenses are reimbursed within 30 days.",
+  };
+
+  const cited: ChatUIMessage[] = [
+    {
+      id: "m1",
+      role: "user",
+      parts: [{ type: "text", text: "How fast are refunds?" }],
+    },
+    {
+      id: "m2",
+      role: "assistant",
+      parts: [
+        { type: "data-sources", id: "sources", data: [SOURCE] },
+        { type: "text", text: "Within a month [1]." },
+      ],
+    },
+  ];
+
+  const rota = doc({ ...READY, id: "doc-2", filename: "rota.pdf" });
+
+  beforeEach(() => {
+    // jsdom has no layout, so scrollIntoView is not implemented on elements.
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  const answer = (status: number, body: unknown) =>
+    Promise.resolve({
+      ok: status < 400,
+      status,
+      json: () => Promise.resolve(body),
+    } as Response);
+
+  /** A document still held answers with its text, and a deleted one with the
+   * route's 404. */
+  function serverHolding(documents: DocumentSummary[]) {
+    let held = documents;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        const id = url.split("/").pop();
+        if (init?.method === "DELETE") {
+          held = held.filter((document) => document.id !== id);
+          return answer(200, {});
+        }
+        if (url === "/api/w/w1/documents") {
+          return answer(200, { documents: held });
+        }
+        return held.some((document) => document.id === id)
+          ? answer(200, { document: { contentText: TEXT } })
+          : answer(404, { error: "Document not found." });
+      }),
+    );
+  }
+
+  async function openCitation() {
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Citation 1: handbook.pdf, page 3",
+      }),
+    );
+    const panel = await screen.findByRole("dialog");
+    await within(panel).findByText(/Travel policy\./);
+    return panel;
+  }
+
+  async function deleteDocument(filename: string) {
+    await userEvent.click(
+      screen.getByRole("button", { name: `Delete ${filename}` }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+  }
+
+  it("says so once the delete succeeds, as a reload would", async () => {
+    serverHolding([doc(READY)]);
+    renderWorkspace({
+      documents: [doc(READY)],
+      activeChatId: "chat-1",
+      initialMessages: cited,
+    });
+    const panel = await openCitation();
+
+    await deleteDocument("handbook.pdf");
+
+    expect(
+      await within(panel).findByText("This document has been deleted."),
+    ).toBeInTheDocument();
+  });
+
+  it("stays as it was when another document is deleted", async () => {
+    serverHolding([doc(READY), rota]);
+    renderWorkspace({
+      documents: [doc(READY), rota],
+      activeChatId: "chat-1",
+      initialMessages: cited,
+    });
+    const panel = await openCitation();
+
+    await deleteDocument("rota.pdf");
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "Delete rota.pdf" }),
+      ).not.toBeInTheDocument();
+    });
+    expect(within(panel).getByText(/Travel policy\./)).toBeInTheDocument();
+  });
+
+  it("stays as it was when the delete cannot be confirmed", async () => {
+    // A session that ended makes every route answer 404, the delete included.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        init === undefined && url.endsWith("/doc-1")
+          ? answer(200, { document: { contentText: TEXT } })
+          : answer(404, { error: "Workspace not found." }),
+      ),
+    );
+    renderWorkspace({
+      documents: [doc(READY)],
+      activeChatId: "chat-1",
+      initialMessages: cited,
+    });
+    const panel = await openCitation();
+
+    await deleteDocument("handbook.pdf");
+
+    expect(
+      await screen.findByText("That document is still here"),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText(/Travel policy\./)).toBeInTheDocument();
   });
 });
 

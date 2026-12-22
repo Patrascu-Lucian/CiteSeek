@@ -4250,6 +4250,8 @@ Stryker 10.1.1, still its latest release, pins minimatch `~10.2.4`. When a Stryk
 11.0.1 or later, delete the override; the minimatch lockfile test still fails if an affected copy
 comes back.
 
+↳ **Not yet, 22 December 2026.** Stryker 10.2.0 still pins `~10.2.4`, so the override stays.
+
 **`measure-lighthouse.mts` quotes its own arguments for a Windows shell**, the escaping cross-spawn
 7.1.0 just replaced. It is safe while its inputs are this server's `/demo` redirect and temporary
 paths. If it ever takes a URL from elsewhere, reject `"`, `%`, `!` and line breaks in it, or run

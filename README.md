@@ -97,7 +97,7 @@ shaped the product rather than the toolchain.
 ## Mistakes worth reading
 
 The decisions above are the ones that worked. [`docs/code-review-notes.md`](docs/code-review-notes.md)
-is the other half — 204 entries of _issue found → fix → lesson_, written when review caught a bug, a
+is the other half — 205 entries of _issue found → fix → lesson_, written when review caught a bug, a
 wrong assumption, or a better approach. Not all of them are the tooling's.
 
 Four that show the shape of it:
@@ -309,6 +309,20 @@ Against the v1.3.1 release build on the same machine, with an identical lockfile
 Flat — which is the result the shell change was aiming at, not an improvement to claim. These are
 smaller than the hand-taken figures above because the compressor and the tag set are now written
 down; the two methods are comparable within themselves and not to each other.
+
+**Re-measured at v1.16.5**, by the same script against the v1.16.4 release build on the same
+machine. Here the lockfile is what changed, by the week's 18 dependency updates, beside one small
+fix:
+
+| Scripts on `/w/[id]` | v1.16.4 | v1.16.5 |          |
+| -------------------- | ------- | ------- | -------- |
+| Raw                  | 1117 KB | 865 KB  | −23%     |
+| Transferred (brotli) | 290 KB  | 234 KB  | **−19%** |
+
+The gain is upstream's: the chunk holding the AI SDK went from 385 KB to 154 KB raw, because its
+newer builds let a bundler drop most of the Zod code the page never runs, part of the gap recorded
+further down. The v1.16.4 column says something too. The page had grown from 254 KB to 290 KB since
+v1.4.0, and no release in between had measured it.
 
 **Lighthouse**, mobile emulation with its default throttling (Slow 4G, 4× CPU). The workspace
 needs a guest cookie: `proxy.ts` redirects a credential-less `/w/*` to `/sign-in`, so an
@@ -810,7 +824,7 @@ Playwright smoke suite all gate every pull request, and run again on each push t
 
 | Layer       | Count | What it covers                                                                                                |
 | ----------- | ----- | ------------------------------------------------------------------------------------------------------------- |
-| Unit        | 1452  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
+| Unit        | 1455  | Chunking, extraction, embeddings, prompts, citation markers, usage policy, restored transcripts, local mode   |
 | Integration | 258   | Real Postgres: ingestion, retrieval, chat, plan caps under concurrency, conversation ownership, cascades      |
 | E2E         | 201   | Guest flow, route protection, ask → stream → cite → source panel, capacity states, plan caps, local mode, axe |
 | Model       | 3     | The real transformers.js rather than a mock: load, stream, abort. Runs when local mode changes                |
