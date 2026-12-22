@@ -1,7 +1,13 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { chunks, documents } from "@/lib/db/schema";
+import {
+  type MessageCitation,
+  chats,
+  chunks,
+  documents,
+  messages,
+} from "@/lib/db/schema";
 import {
   cleanupTestRows,
   createTestClient,
@@ -304,6 +310,87 @@ describe("document lifecycle", () => {
   });
 });
 
+describe("deleting a document that answers used", () => {
+  const passageOf = (documentId: string, quote: string): MessageCitation => ({
+    chunkId: "00000000-0000-4000-8000-000000000001",
+    documentId,
+    filename: "handbook.pdf",
+    pageNumber: 3,
+    charStart: 0,
+    charEnd: quote.length,
+    quote,
+  });
+
+  /** One exchange in a conversation of its own. Straight into the table, since
+   * `appendMessages` would drop the passage of another workspace's document. */
+  async function answerIn(workspaceId: string, citations: MessageCitation[]) {
+    const [chat] = await db.insert(chats).values({ workspaceId }).returning();
+    await db.insert(messages).values([
+      { chatId: chat!.id, position: 0, role: "user", content: "How long?" },
+      {
+        chatId: chat!.id,
+        position: 1,
+        role: "assistant",
+        content: "Thirty days [1].",
+        citations,
+      },
+    ]);
+
+    return async () => {
+      const stored = await db
+        .select({ citations: messages.citations })
+        .from(messages)
+        .where(eq(messages.chatId, chat!.id))
+        .orderBy(messages.position);
+      return stored.map((message) => message.citations);
+    };
+  }
+
+  it("clears its passages from every conversation, and nothing else", async () => {
+    const workspace = await createTestWorkspace(db);
+    const gone = await seedDocument(workspace.id);
+    const kept = await seedDocument(workspace.id, "kept.pdf");
+    const first = passageOf(gone.id, "Paid in thirty days.");
+    const second = passageOf(kept.id, "Receipts are required.");
+    const third = passageOf(gone.id, "Claims need approval.");
+    const mixed = await answerIn(workspace.id, [first, second, third]);
+    const another = await answerIn(workspace.id, [third]);
+    const unrelated = await answerIn(workspace.id, [second]);
+
+    await deleteDocumentInWorkspace(workspace.id, gone.id);
+
+    expect(await mixed()).toEqual([
+      [],
+      [{ ...first, quote: "" }, second, { ...third, quote: "" }],
+    ]);
+    expect(await another()).toEqual([[], [{ ...third, quote: "" }]]);
+    expect(await unrelated()).toEqual([[], [second]]);
+  });
+
+  it("does not reach another workspace's conversations", async () => {
+    const mine = await createTestWorkspace(db, { label: "mine" });
+    const theirs = await createTestWorkspace(db, { label: "theirs" });
+    const document = await seedDocument(mine.id);
+    const passage = passageOf(document.id, "Paid in thirty days.");
+    const elsewhere = await answerIn(theirs.id, [passage]);
+
+    await deleteDocumentInWorkspace(mine.id, document.id);
+
+    expect(await elsewhere()).toEqual([[], [passage]]);
+  });
+
+  it("clears them for an id sent in capitals, which matches the row", async () => {
+    const workspace = await createTestWorkspace(db);
+    const document = await seedDocument(workspace.id);
+    const passage = passageOf(document.id, "Paid in thirty days.");
+    const answer = await answerIn(workspace.id, [passage]);
+
+    await deleteDocumentInWorkspace(workspace.id, document.id.toUpperCase());
+
+    expect(await answer()).toEqual([[], [{ ...passage, quote: "" }]]);
+  });
+});
+
 describe("embedded chunks by model", () => {
   /** Four chunks of one document in a fresh workspace, none embedded yet. */
   async function fourChunks() {
@@ -583,6 +670,41 @@ describe("stale processing watchdog", () => {
 
     const after = await findDocumentInWorkspace(workspace.id, document.id);
     expect(after!.status).toBe("processing");
+  });
+
+  it("skips a document another writer holds, and fails it the next time", async () => {
+    const workspace = await createTestWorkspace(db);
+    const held = await seedDocument(workspace.id, "held.pdf");
+    const free = await seedDocument(workspace.id, "free.pdf");
+    await db
+      .update(documents)
+      .set({
+        status: "processing",
+        updatedAt: new Date(Date.now() - 60 * 60_000),
+      })
+      .where(eq(documents.workspaceId, workspace.id));
+    const statuses = async () =>
+      Object.fromEntries(
+        (await listDocuments(workspace.id)).map((row) => [row.id, row.status]),
+      );
+
+    const { client: writer } = createTestClient();
+    try {
+      await writer`begin`;
+      // Lets go by itself, so a sweep that waited would fail here, not hang.
+      await writer`set local idle_in_transaction_session_timeout = '2s'`;
+      await writer`select 1 from documents where id = ${held.id} for update`;
+      await failStaleProcessing();
+    } finally {
+      await writer.end();
+    }
+    expect(await statuses()).toEqual({
+      [held.id]: "processing",
+      [free.id]: "failed",
+    });
+
+    await failStaleProcessing();
+    expect(await statuses()).toMatchObject({ [held.id]: "failed" });
   });
 });
 

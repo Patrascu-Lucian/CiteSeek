@@ -203,10 +203,15 @@ function SourceBody({
         {state.status === "error" ? (
           <div role="alert" className="text-sm">
             <p className="font-medium">This source couldn&apos;t be loaded.</p>
-            <p className="text-muted-foreground mt-1">
-              The passage the answer quoted is below, so you can still read it.
-            </p>
-            {source ? <StoredQuote quote={source.quote} /> : null}
+            {source?.quote ? (
+              <>
+                <p className="text-muted-foreground mt-1">
+                  The passage the answer quoted is below, so you can still read
+                  it.
+                </p>
+                <StoredQuote quote={source.quote} />
+              </>
+            ) : null}
           </div>
         ) : null}
 
@@ -218,7 +223,11 @@ function SourceBody({
                 ? "This document has been deleted."
                 : "This document's text is no longer stored."}
             </p>
-            {source ? (
+            {source && state.reason === "deleted" ? (
+              <p className="text-muted-foreground mt-1">
+                Its text is gone, and so is the passage this answer cited.
+              </p>
+            ) : source?.quote ? (
               <>
                 <p className="text-muted-foreground mt-1">
                   The passage the answer quoted was saved with the citation:

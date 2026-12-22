@@ -297,6 +297,7 @@ export type MessageCitation = {
   pageNumber: number | null;
   charStart: number;
   charEnd: number;
+  /** Emptied when its document is deleted (ADR 068). */
   quote: string;
 };
 

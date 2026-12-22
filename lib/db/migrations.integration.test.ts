@@ -8,6 +8,7 @@ import { fakeEmbedding } from "@/lib/ai/fake-embedder";
 import { EMBEDDING_MODEL_ID } from "@/lib/ai/provider";
 import { l2Normalize } from "@/lib/rag/vector";
 
+import type { MessageCitation } from "./schema";
 import { EMBEDDING_DIMENSIONS, createTestClient } from "./test-helpers";
 
 /** A migration's statements as the migrator runs them, read from the file rather
@@ -35,21 +36,28 @@ const preflight = migration0012.find((statement) =>
   statement.startsWith("DO $$"),
 );
 
+const clearPassages = statementsOf(
+  "0014_a_deleted_document_leaves_no_passages.sql",
+).find((statement) => statement.startsWith('UPDATE "messages"'));
+
 const { client } = createTestClient();
 
 afterAll(() => client.end());
 
-/* The statements run verbatim against a temporary `chunks`: Postgres resolves the
-   name in the session's temporary schema first. Its rows, unlabeled vectors
-   included, are gone at commit and never reach the real table. */
+/* The statements run verbatim against temporary tables: Postgres resolves a name
+   in the session's temporary schema first. Their rows, unlabeled vectors
+   included, are gone at commit and never reach the real ones. */
+const shadow = (sql: postgres.TransactionSql, table: string) =>
+  sql.unsafe(
+    `CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS) ON COMMIT DROP`,
+  );
+
 async function withShadowChunks<T>(
   rows: readonly { embedding: number[] | null; model?: string }[],
   run: (sql: postgres.TransactionSql) => Promise<T>,
 ): Promise<T> {
   return client.begin(async (sql) => {
-    await sql.unsafe(
-      "CREATE TEMP TABLE chunks (LIKE public.chunks INCLUDING DEFAULTS) ON COMMIT DROP",
-    );
+    await shadow(sql, "chunks");
     for (const [chunkIndex, row] of rows.entries()) {
       await sql`
         insert into chunks (document_id, workspace_id, chunk_index, content,
@@ -141,5 +149,66 @@ describe("migration 0012", () => {
     ).rejects.toThrow(
       /^1 chunk\(s\) hold a vector without its model.*db:reembed/,
     );
+  });
+});
+
+describe("migration 0014", () => {
+  const KEPT = "00000000-0000-4000-8000-00000000000a";
+  const GONE = "00000000-0000-4000-8000-00000000000b";
+
+  const passageOf = (documentId: string, quote: string): MessageCitation => ({
+    chunkId: "00000000-0000-4000-8000-000000000001",
+    documentId,
+    filename: "handbook.pdf",
+    pageNumber: 3,
+    charStart: 0,
+    charEnd: 5,
+    quote,
+  });
+
+  /** Runs the statement twice over messages holding these citations. */
+  async function clearTwice(messages: readonly MessageCitation[][]) {
+    return client.begin(async (sql) => {
+      await shadow(sql, "documents");
+      await shadow(sql, "messages");
+      await sql`
+        insert into documents (id, workspace_id, filename, mime_type, size_bytes)
+        values (${KEPT}, gen_random_uuid(), 'kept.pdf', 'application/pdf', 1)`;
+      for (const [position, citations] of messages.entries()) {
+        await sql`
+          insert into messages (chat_id, position, role, content, citations)
+          values (gen_random_uuid(), ${position}, 'assistant', 'answer',
+            ${JSON.stringify(citations)}::jsonb)`;
+      }
+
+      const first = await sql.unsafe(clearPassages!);
+      const stored = await sql<{ citations: MessageCitation[] }[]>`
+        select citations from messages order by position`;
+      const second = await sql.unsafe(clearPassages!);
+
+      return {
+        citations: stored.map((message) => message.citations),
+        changed: [first.count, second.count],
+      };
+    });
+  }
+
+  it("clears the passages of a document that is gone, and only once", async () => {
+    const gone = passageOf(GONE, "gone");
+    const kept = passageOf(KEPT, "kept");
+    const last = passageOf(GONE, "last");
+
+    expect(await clearTwice([[], [gone, kept, last], [kept]])).toEqual({
+      citations: [
+        [],
+        [{ ...gone, quote: "" }, kept, { ...last, quote: "" }],
+        [kept],
+      ],
+      changed: [1, 0],
+    });
+  });
+
+  it("changes nothing in an empty table", async () => {
+    expect(await clearTwice([])).toEqual({ citations: [], changed: [0, 0] });
   });
 });

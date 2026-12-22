@@ -139,14 +139,46 @@ describe("SourcePanel — states", () => {
     expect(screen.getByText(/loading the source/i)).toBeInTheDocument();
   });
 
-  it("falls back to the stored quote when the document was deleted", async () => {
+  it("does not show the passage of a deleted document", async () => {
     mockFetch({ ok: false, status: 404 });
     renderPanel();
 
     expect(await screen.findByText(/has been deleted/i)).toBeInTheDocument();
-    // Deletion is real and cascades, so the citation degrades rather than
-    // crashing the transcript.
-    expect(screen.getByText(QUOTE)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Its text is gone, and so is the passage this answer cited.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(QUOTE)).not.toBeInTheDocument();
+  });
+
+  it("speaks of a passage only to a reader who came from a citation", async () => {
+    mockFetch({ ok: false, status: 404 });
+    renderPanel({
+      target: {
+        kind: "document",
+        documentId: "doc-1",
+        filename: "handbook.pdf",
+      },
+    });
+
+    expect(await screen.findByText(/has been deleted/i)).toBeInTheDocument();
+    expect(screen.queryByText(/passage/i)).not.toBeInTheDocument();
+  });
+
+  it("promises no passage where none was saved", async () => {
+    mockFetch({ ok: false, status: 500 });
+    renderPanel({
+      target: {
+        kind: "citation",
+        source: source({ quote: "" }),
+        claim: null,
+      },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^This source couldn't be loaded\.$/,
+    );
   });
 
   it("falls back to the stored quote when the request fails", async () => {
