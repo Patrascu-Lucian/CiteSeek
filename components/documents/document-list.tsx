@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import {
   AlertCircle,
   FileText,
@@ -68,6 +69,43 @@ function failureSentence(reason: DocumentFailureReason, canRetry: boolean) {
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
+/** Keeps the keyboard's place: not `disabled` while it runs, and its row takes the
+ * focus when it has worked and goes. */
+function RetryButton({
+  busy,
+  onRetry,
+}: {
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const button = ref.current;
+
+    return () => {
+      if (button && button === document.activeElement) {
+        button.closest("li")?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
+  return (
+    <Button
+      ref={ref}
+      type="button"
+      variant="ghost"
+      size="sm"
+      aria-disabled={busy}
+      className="aria-disabled:opacity-50"
+      onClick={busy ? undefined : onRetry}
+    >
+      <RotateCcw aria-hidden="true" className="size-4" />
+      Retry
+    </Button>
+  );
+}
+
 /**
  * Renders documents and their states. Owns no data.
  *
@@ -124,7 +162,8 @@ export function DocumentList({
         {documents.map((document) => (
           <li
             key={document.id}
-            className="border-border/60 has-[button:hover]:bg-muted/40 group/row relative flex flex-wrap items-center gap-3 rounded-lg border px-(--card-spacing) py-3"
+            tabIndex={-1}
+            className="border-border/60 has-[button:hover]:bg-muted/40 focus-visible:ring-ring group/row relative flex flex-wrap items-center gap-3 rounded-lg border px-(--card-spacing) py-3 focus-visible:ring-2 focus-visible:outline-none"
           >
             <FileText
               aria-hidden="true"
@@ -186,16 +225,10 @@ export function DocumentList({
               {canWrite ? (
                 <div className="relative z-10 flex items-center gap-1">
                   {document.canRetry ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={busyId === document.id}
-                      onClick={() => onRetry?.(document.id, document.filename)}
-                    >
-                      <RotateCcw aria-hidden="true" className="size-4" />
-                      Retry
-                    </Button>
+                    <RetryButton
+                      busy={busyId === document.id}
+                      onRetry={() => onRetry?.(document.id, document.filename)}
+                    />
                   ) : null}
 
                   <AlertDialog>

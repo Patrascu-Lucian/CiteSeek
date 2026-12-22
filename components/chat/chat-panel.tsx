@@ -27,6 +27,7 @@ export function ChatPanel({
   hasReadyDocuments,
   signedIn = false,
   initialMessages = [],
+  onAsk,
   onTurnComplete,
   onTurnCutShort,
   documents = [],
@@ -62,6 +63,8 @@ export function ChatPanel({
   signedIn?: boolean;
   /** Server-rendered; empty for guests, whose chats are never persisted. */
   initialMessages?: ChatUIMessage[];
+  /** With the id the question will be stored under. */
+  onAsk?: ((questionId: string) => void) | undefined;
   /** Fires once a turn is written down, so server-rendered views refetch. Omitted
    * for guests, where a refetch returns the same thing. */
   onTurnComplete?: (() => void) | undefined;
@@ -168,8 +171,11 @@ export function ChatPanel({
      stored one is a uuid — so a question asked this session could not be named
      to the server, and editing or deleting it failed until a reload. */
   function ask(question: string) {
+    const id = crypto.randomUUID();
+
+    onAsk?.(id);
     void sendMessage({
-      id: crypto.randomUUID(),
+      id,
       role: "user",
       parts: [{ type: "text", text: question }],
     });

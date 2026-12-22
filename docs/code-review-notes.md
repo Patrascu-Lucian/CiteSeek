@@ -5238,3 +5238,62 @@ four, failing on the code-point version.
 
 - **Lesson**: **a helper protects the callers that know about it.** The fourth instance was in the
   component most pages share.
+
+## One conversation taken for two, 22 December 2026
+
+- **Issue**: a workspace's first question is asked before any conversation exists, and the chat
+  panel was keyed by the conversation's id. When the first answer ended, the page refreshed, the id
+  arrived, and React replaced the panel with a new one. What the reader had typed meanwhile was
+  gone, a second question sent at once was cut off, and the composer lost the keyboard. Every new
+  reader's first answer did this. Found by the review of the fix for a first answer that fails.
+
+- **Fix**: the key changes for another conversation, and no longer when this one gets its id. The
+  page knows its own by its questions, which are stored under the ids the browser gave them.
+
+- **Lesson**: **a key says what a thing is, not what is known about it yet.** The tests covered
+  switching to another conversation and deleting the last one, which are changes. Going from no id
+  to the first is not, and it was the case every reader starts with.
+
+## A state from a render that nobody saw, 22 December 2026
+
+- **Issue**: the first version of that fix kept its state in one `useState`, corrected it while
+  rendering and changed it from event handlers. A question sent after React had rendered the
+  refresh and before it had committed it was lost: off the screen, out of the composer, its request
+  stopped. `useState` can compute a handler's update early, from the state of the last render, and
+  that render was the refresh's. Its review typed questions across the end of an answer, on a
+  processor slowed to a quarter and beside its server, and lost 3 of 110. Behind a network it was
+  rarer, and not gone.
+
+- **Fix**: `useReducer`, which computes an update when it renders. A test holds a refresh between
+  rendered and committed, and fails on the `useState` version. My first attempt at that test passed
+  on both.
+
+- **Lesson**: **between "arrived" and "not arrived yet" there is "rendered".** I had tested the
+  first two. On a slow phone the third can last a tenth of a second.
+
+## A key that was still held down, 22 December 2026
+
+- **Issue**: closing the phone's menu left the keyboard on the page's body: its button opened the
+  sheet by hand, and Radix gives focus back only to its own trigger. With the button made the
+  trigger, holding Enter on Close a little too long signed the reader out. Focus went back to Menu,
+  the repeat opened it again, and the next one pressed Sign out, because Radix starts a dialog on
+  its first control and skips links. Pressing Enter twice on Menu had always done that.
+
+- **Fix**: the menu starts on itself, and the first Tab goes to its first link. Found by the review
+  of the first fix, which held Enter on everything that closes the menu.
+
+- **Lesson**: **moving focus also moves the key that is still down.** It has to land where Enter
+  does no harm.
+
+## The button beside the one I had fixed, 22 December 2026
+
+- **Issue**: Retry on a failed document was disabled while it ran and gone once it had worked, and
+  either left the keyboard on the page's body. I had fixed the same two things for Delete, in the
+  same row, and not looked at the button beside it.
+
+- **Fix**: it stays focusable while it runs, and its row takes the focus when it goes. My first
+  version sent it to the Documents heading, as a delete does. In a browser the next Tab then
+  started from the top of the section instead of going on along the row.
+
+- **Lesson**: **when a bug has a shape, look for the shape before closing it.** Going through the
+  rest of the app for this one turned up more than ten older places, now in the backlog.

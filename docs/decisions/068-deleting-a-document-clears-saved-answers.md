@@ -19,7 +19,7 @@ whole text.
 - **Clear the passages when the document is deleted.**
 - **Store no passages**, and read them from the document when an answer is shown. There would be
   nothing to clear, but a citation could no longer show its passage when the document fails to
-  load, and a copied answer could no longer say what its markers were.
+  load, and a copied answer could no longer quote the passage behind each marker.
 
 ## Decision
 
