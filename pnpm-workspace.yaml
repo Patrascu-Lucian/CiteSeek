@@ -42,7 +42,7 @@ overrides:
   # sharp was already here via next, so this collapses two copies into one. The
   # floor follows its bundled decoders: 0.35.4 for libheif (GHSA-2jg2-4ch7-h545,
   # AVIF), 0.35.5 for librsvg (GHSA-wq5f-xc86-pv6w, SVG). `next/image` invokes it,
-  # on two PNGs committed here — neither advisory's format, and nothing a reader
+  # on four PNGs committed here — neither advisory's format, and nothing a reader
   # supplies — so the floor is hygiene, not exposure. 0.35.6 is next 16.5's own:
   # below it, a bump left @huggingface/transformers on a second copy.
   sharp: ^0.35.6
