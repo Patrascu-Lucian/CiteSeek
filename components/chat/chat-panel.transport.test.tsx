@@ -6,7 +6,10 @@ import { ChatPanel } from "./chat-panel";
 
 /** A Server Action module: importing it for real pulls the database into a jsdom
  * test. Its behavior is covered in `actions.integration.test.ts`. */
-vi.mock("@/lib/chats/actions", () => ({ deleteConversationTurn: vi.fn() }));
+const actions = vi.hoisted(() => ({
+  deleteConversationTurn: vi.fn<() => Promise<{ deleted: boolean }>>(),
+}));
+vi.mock("@/lib/chats/actions", () => actions);
 
 /** The real `useChat` and transport against a stubbed `fetch`. Every other test
  * replaces `useChat`, which is how the route went months without being told
@@ -72,4 +75,47 @@ describe("which conversation a turn is sent to", () => {
     expect(Array.isArray(body.messages)).toBe(true);
     expect(body.messages).toHaveLength(1);
   });
+});
+
+it("leaves out an exchange whose delete is pending", async () => {
+  actions.deleteConversationTurn.mockReturnValue(new Promise(() => undefined));
+  const sent = captureRequest();
+  const message = (id: string, role: "user" | "assistant", text: string) => ({
+    id,
+    role,
+    parts: [{ type: "text" as const, text }],
+  });
+  render(
+    <ChatPanel
+      workspaceId="workspace-1"
+      chatId="chat-42"
+      hasReadyDocuments
+      canDelete
+      initialMessages={[
+        message("q1", "user", "Kept?"),
+        message("a1", "assistant", "Kept."),
+        message("q2", "user", "Private?"),
+        message("a2", "assistant", "Private."),
+      ]}
+      onOpenSource={() => {}}
+      openChunkId={null}
+    />,
+  );
+
+  await userEvent.click(
+    screen.getByRole("button", {
+      name: /^Delete the exchange starting “Private/,
+    }),
+  );
+  await userEvent.click(
+    screen.getByRole("button", { name: "Delete exchange" }),
+  );
+  await userEvent.type(
+    screen.getByRole("textbox", { name: /ask a question/i }),
+    "Newer?{Enter}",
+  );
+
+  await waitFor(() => expect(sent.body).toBeDefined());
+  expect(JSON.stringify(sent.body)).toMatch(/Kept\?.*Kept\..*Newer\?/);
+  expect(JSON.stringify(sent.body)).not.toContain("Private");
 });

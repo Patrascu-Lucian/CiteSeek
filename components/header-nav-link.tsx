@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { prefetchFor } from "@/lib/links";
 import { cn } from "@/lib/utils";
 
 /**
@@ -30,6 +31,7 @@ export function HeaderNavLink({
   return (
     <Link
       href={href}
+      prefetch={prefetchFor(href)}
       onClick={onNavigate}
       aria-current={isCurrent ? "page" : undefined}
       className={cn(

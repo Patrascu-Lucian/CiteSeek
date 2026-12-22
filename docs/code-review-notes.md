@@ -5196,3 +5196,45 @@ four, failing on the code-point version.
 
 - **Lesson**: **a comment about what a library does is a claim to test.** This one was right about
   the library and wrong about this component, and axe has no rule for where focus goes.
+
+## A rollback that undid more than its own change, 22 December 2026
+
+- **Issue**: deleting an exchange or editing a question hid it at once and, if the server refused,
+  restored the transcript from a copy taken before the request. The composer works meanwhile, so a
+  question asked in between was removed with its answer. If that answer was still streaming, it came
+  back without its question.
+
+- **Fix**: the rows are hidden, not removed, so a refusal has nothing to restore, and two deletes
+  that both fail come back in their places. Hidden rows are left out of what is sent to the model:
+  the first version sent them, and its review caught an exchange going out again just after it was
+  deleted.
+
+- **Lesson**: **an optimistic update should be undone, not overwritten with the past.** A snapshot
+  restores everything that has happened since to what it was.
+
+## The page whose test nobody wrote, 22 December 2026
+
+- **Issue**: `/local` needs the Content Security Policy that its own response carries, so every link
+  to it is a plain `<a>` (ADR 028). The contact page used `<Link>` from the day it was written, 6
+  September, and local mode opened from there could not run: the browser refused WebAssembly. The
+  footer, the landing page and the privacy page each have an end-to-end test for this. The contact
+  page had none.
+
+- **Fix**: an anchor, and one test that reads every file under `app` and `components` and fails on
+  any way into `/local` that is not one.
+
+- **Lesson**: **a rule about every page needs a test that finds the pages.** Three tests that each
+  name one are a list somebody has to remember to extend.
+
+## The helper existed, and the header did not use it, 22 December 2026
+
+- **Issue**: `GET /w` creates a workspace, and Next prefetches the links it sees. The header links
+  to `/w` for a signed-in reader who has no workspace, so rendering any page created one without a
+  click. `prefetchFor` was written for this after the third time it happened, and the landing page
+  uses it. The header's link did not.
+
+- **Fix**: the header's link asks `prefetchFor`. Checked in a production build: one request and one
+  new workspace per page load before, none after.
+
+- **Lesson**: **a helper protects the callers that know about it.** The fourth instance was in the
+  component most pages share.
