@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { authorizeWorkspace, isDenied } from "@/lib/documents/authorize";
+import { DOCUMENT_NOT_FOUND } from "@/lib/documents/not-found";
 import {
   deleteDocumentInWorkspace,
   findDocumentInWorkspace,
@@ -19,7 +20,7 @@ export async function GET(
 
   const document = await findDocumentInWorkspace(auth.workspaceId, documentId);
   if (!document) {
-    return NextResponse.json({ error: "Document not found." }, { status: 404 });
+    return NextResponse.json(DOCUMENT_NOT_FOUND, { status: 404 });
   }
 
   // What the source panel reads, never the row: its `error` is for the operator.
@@ -40,7 +41,7 @@ export async function DELETE(
 
   const deleted = await deleteDocumentInWorkspace(auth.workspaceId, documentId);
   if (!deleted) {
-    return NextResponse.json({ error: "Document not found." }, { status: 404 });
+    return NextResponse.json(DOCUMENT_NOT_FOUND, { status: 404 });
   }
 
   return new NextResponse(null, { status: 204 });

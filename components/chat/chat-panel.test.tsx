@@ -15,6 +15,9 @@ vi.mock("@/lib/chats/actions", () => ({ deleteConversationTurn: vi.fn() }));
  * the states, the wiring, the accessible names — is the component's own and runs
  * for real. The route's behavior is covered by its integration tests instead.
  */
+type TurnEnd = { isAbort: boolean; isError: boolean };
+const FINISHED: TurnEnd = { isAbort: false, isError: false };
+
 const chat = vi.hoisted(() => ({
   messages: [] as ChatUIMessage[],
   status: "ready",
@@ -23,7 +26,7 @@ const chat = vi.hoisted(() => ({
   regenerate: vi.fn(),
   stop: vi.fn(),
   clearError: vi.fn(),
-  onFinish: undefined as (() => void) | undefined,
+  onFinish: undefined as ((end: TurnEnd) => void) | undefined,
 }));
 
 /**
@@ -32,7 +35,7 @@ const chat = vi.hoisted(() => ({
  * what these tests replace.
  */
 vi.mock("@ai-sdk/react", () => ({
-  useChat: (options: { onFinish?: () => void }) => {
+  useChat: (options: { onFinish?: (end: TurnEnd) => void }) => {
     chat.onFinish = options.onFinish;
     return chat;
   },
@@ -72,6 +75,7 @@ function renderPanel(
   lifted: {
     onOpenSource?: (source: ChatSource) => void;
     openChunkId?: string | null;
+    onTurnCutShort?: () => void;
   } = {},
 ) {
   render(
@@ -82,6 +86,7 @@ function renderPanel(
       openChunkId={lifted.openChunkId ?? null}
       signedIn={signedIn}
       onTurnComplete={onTurnComplete}
+      onTurnCutShort={lifted.onTurnCutShort}
     />,
   );
 }
@@ -220,18 +225,37 @@ describe("ChatPanel — asking", () => {
     // Without this the count stayed stale until a reload, and the title a first
     // question generates never appeared at all.
     const onTurnComplete = vi.fn();
-    renderPanel(true, true, onTurnComplete);
+    const onTurnCutShort = vi.fn();
+    renderPanel(true, true, onTurnComplete, { onTurnCutShort });
 
-    chat.onFinish?.();
+    chat.onFinish?.(FINISHED);
 
     expect(onTurnComplete).toHaveBeenCalledOnce();
+    expect(onTurnCutShort).not.toHaveBeenCalled();
   });
+
+  it.each(["isError", "isAbort"])(
+    "says a turn was cut short, not finished, when it ended with %s",
+    (how) => {
+      const onTurnComplete = vi.fn();
+      const onTurnCutShort = vi.fn();
+      renderPanel(true, true, onTurnComplete, { onTurnCutShort });
+
+      chat.onFinish?.({ ...FINISHED, [how]: true });
+
+      expect(onTurnComplete).not.toHaveBeenCalled();
+      expect(onTurnCutShort).toHaveBeenCalledOnce();
+    },
+  );
 
   it("survives finishing a turn when nobody is listening", () => {
     // Guests are rendered without the callback, and a stream still ends.
     renderPanel(true, false);
 
-    expect(() => chat.onFinish?.()).not.toThrow();
+    expect(() => {
+      chat.onFinish?.(FINISHED);
+      chat.onFinish?.({ ...FINISHED, isAbort: true });
+    }).not.toThrow();
   });
 
   it("stops a reply that is still streaming", async () => {

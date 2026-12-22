@@ -24,11 +24,13 @@ export function ChatPanel({
   signedIn = false,
   initialMessages = [],
   onTurnComplete,
+  onTurnCutShort,
   documents = [],
   canUpload = false,
   isDemo = false,
   onOpenSource,
   openChunkId,
+  isGone,
   chatId = null,
   messageCap = null,
   canDelete = false,
@@ -58,6 +60,9 @@ export function ChatPanel({
   /** Fires once a turn is written down, so server-rendered views refetch. Omitted
    * for guests, where a refetch returns the same thing. */
   onTurnComplete?: (() => void) | undefined;
+  /** Fires instead when a turn fails, is stopped, or is left while it streams.
+   * The route may still write it down, once the model is done. */
+  onTurnCutShort?: (() => void) | undefined;
   /** Changes the empty state: the demo offers starter questions, and cannot say
    * "your documents" because they are not yours. */
   isDemo?: boolean;
@@ -66,6 +71,8 @@ export function ChatPanel({
   onOpenSource: (source: ChatSource, claim: string | null) => void;
   /** Which chip reads as pressed. Owned above for the same reason. */
   openChunkId: string | null;
+  /** Whether a cited document has been deleted since the answer was shown. */
+  isGone?: (documentId: string) => boolean;
   /** Local mode supplies one that never leaves the browser. Unset means the
    * workspace route, which is what every server-backed surface uses. */
   transport?: ChatTransport<ChatUIMessage>;
@@ -102,10 +109,15 @@ export function ChatPanel({
   } = useChat<ChatUIMessage>({
     messages: initialMessages,
     transport: transport ?? routeTransport,
-    // Server-rendered counts and titles sat stale until a reload. Unconditional,
-    // and safe the moment the stream closes: the route commits inside
-    // `streamText`'s own `onFinish`, which an integration test pins.
-    onFinish: () => onTurnComplete?.(),
+    // Server-rendered counts and titles sat stale until a reload. Safe the moment
+    // the stream closes: the route commits inside `streamText`'s own `onFinish`,
+    // which an integration test pins. Not after a failure or a Stop, when nothing
+    // is stored yet but a first conversation's empty row: the page would open
+    // that, and the question and its Retry were gone.
+    onFinish: ({ isAbort, isError }) => {
+      if (isAbort || isError) onTurnCutShort?.();
+      else onTurnComplete?.();
+    },
   });
 
   const isStreaming = status === "streaming" || status === "submitted";
@@ -270,6 +282,7 @@ export function ChatPanel({
           messages={messages}
           onSelectSource={onOpenSource}
           selectedChunkId={openChunkId}
+          isGone={isGone}
           // `=== undefined`, not `??`: null is an explicit "no link, the
           // upload area is on this page", and `??` would swallow it.
           uploadHref={

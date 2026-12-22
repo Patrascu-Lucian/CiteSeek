@@ -13,6 +13,7 @@ import {
 import type { ChatSource } from "@/lib/ai/types";
 
 import { SourcePanel } from "./source-panel";
+import { DOCUMENT_NOT_FOUND } from "@/lib/documents/not-found";
 import { workspaceDocumentText } from "@/lib/documents/text-loader";
 
 const CONTENT = "Before it. Expenses are reimbursed within 30 days. After it.";
@@ -140,7 +141,11 @@ describe("SourcePanel — states", () => {
   });
 
   it("does not show the passage of a deleted document", async () => {
-    mockFetch({ ok: false, status: 404 });
+    mockFetch({
+      ok: false,
+      status: 404,
+      json: () => Promise.resolve(DOCUMENT_NOT_FOUND),
+    });
     renderPanel();
 
     expect(await screen.findByText(/has been deleted/i)).toBeInTheDocument();
@@ -153,7 +158,11 @@ describe("SourcePanel — states", () => {
   });
 
   it("speaks of a passage only to a reader who came from a citation", async () => {
-    mockFetch({ ok: false, status: 404 });
+    mockFetch({
+      ok: false,
+      status: 404,
+      json: () => Promise.resolve(DOCUMENT_NOT_FOUND),
+    });
     renderPanel({
       target: {
         kind: "document",
@@ -166,19 +175,40 @@ describe("SourcePanel — states", () => {
     expect(screen.queryByText(/passage/i)).not.toBeInTheDocument();
   });
 
-  it("promises no passage where none was saved", async () => {
-    mockFetch({ ok: false, status: 500 });
-    renderPanel({
-      target: {
-        kind: "citation",
-        source: source({ quote: "" }),
-        claim: null,
-      },
-    });
+  it.each([
+    [500, /^This source couldn't be loaded\.$/],
+    [404, /^This document can't be opened right now\..*sign in again\.$/],
+  ])(
+    "promises no passage where none was saved, after a %i",
+    async (status, only) => {
+      mockFetch({ ok: false, status });
+      renderPanel({
+        target: {
+          kind: "citation",
+          source: source({ quote: "" }),
+          claim: null,
+        },
+      });
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /^This source couldn't be loaded\.$/,
+      expect(await screen.findByRole("alert")).toHaveTextContent(only);
+    },
+  );
+
+  it("does not call a document deleted when the reader was refused", async () => {
+    mockFetch({
+      ok: false,
+      status: 404,
+      json: () => Promise.resolve({ error: "Workspace not found." }),
+    });
+    renderPanel();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This document can't be opened right now.");
+    expect(alert).toHaveTextContent(
+      "Reload the page. If you signed out in another tab, sign in again.",
     );
+    expect(screen.getByText(QUOTE)).toBeInTheDocument();
+    expect(screen.queryByText(/has been deleted/i)).not.toBeInTheDocument();
   });
 
   it("falls back to the stored quote when the request fails", async () => {

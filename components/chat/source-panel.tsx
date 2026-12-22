@@ -24,6 +24,9 @@ export type SourceTarget =
   | { kind: "citation"; source: ChatSource; claim: string | null }
   | { kind: "document"; documentId: string; filename: string };
 
+export const documentIdOf = (target: SourceTarget): string =>
+  target.kind === "citation" ? target.source.documentId : target.documentId;
+
 /** How the panel gets a document's canonical text. Injected rather than fetched
  * here, because local mode has no route to call — its text is in IndexedDB, and
  * the panel is the same component either way. */
@@ -32,21 +35,26 @@ export type LoadDocumentText = (documentId: string) => Promise<LoadState>;
 export type LoadState =
   | { status: "loading" }
   | { status: "loaded"; contentText: string }
-  /** The document is gone, or its text was never stored. */
-  | { status: "unavailable"; reason: "deleted" | "no-text" }
+  /** The document is gone, its text was never stored, or the reader was refused. */
+  | { status: "unavailable"; reason: "deleted" | "no-text" | "denied" }
   | { status: "error" };
+
+const UNAVAILABLE_COPY = {
+  deleted: "This document has been deleted.",
+  "no-text": "This document's text is no longer stored.",
+  denied: "This document can't be opened right now.",
+};
 
 export function SourcePanel({
   target,
   loadText,
-  deletedIds,
+  deleted = false,
   onClose,
 }: {
   target: SourceTarget | null;
   loadText: LoadDocumentText;
-  /** Deleted on this page: text loaded for them before the delete is stale,
-   * and asking again could only return the 404. */
-  deletedIds?: ReadonlySet<string>;
+  /** Its text may already be on screen, and asking again only returns the 404. */
+  deleted?: boolean;
   onClose: () => void;
 }) {
   const id = useId();
@@ -54,8 +62,6 @@ export function SourcePanel({
 
   const filename =
     target.kind === "citation" ? target.source.filename : target.filename;
-  const documentId =
-    target.kind === "citation" ? target.source.documentId : target.documentId;
   const claim = target.kind === "citation" ? target.claim : null;
 
   return (
@@ -97,10 +103,10 @@ export function SourcePanel({
           rather than resetting state inside the fetch effect and rendering one
           frame of the previous document's text. */}
         <SourceBody
-          key={documentId}
+          key={documentIdOf(target)}
           target={target}
           loadText={loadText}
-          deleted={deletedIds?.has(documentId) ?? false}
+          deleted={deleted}
         />
       </SheetContent>
     </Sheet>
@@ -125,8 +131,7 @@ function SourceBody({
 
   const source = target.kind === "citation" ? target.source : null;
   const claim = target.kind === "citation" ? target.claim : null;
-  const documentId =
-    target.kind === "citation" ? target.source.documentId : target.documentId;
+  const documentId = documentIdOf(target);
 
   useEffect(() => {
     // Guards a slow response for a citation the reader has already replaced
@@ -216,13 +221,20 @@ function SourceBody({
         ) : null}
 
         {state.status === "unavailable" ? (
-          <div className="text-sm">
+          <div
+            role={state.reason === "denied" ? "alert" : undefined}
+            className="text-sm"
+          >
             <p className="flex items-center gap-2 font-medium">
               <FileWarning aria-hidden="true" className="size-4" />
-              {state.reason === "deleted"
-                ? "This document has been deleted."
-                : "This document's text is no longer stored."}
+              {UNAVAILABLE_COPY[state.reason]}
             </p>
+            {state.reason === "denied" ? (
+              <p className="text-muted-foreground mt-1">
+                Reload the page. If you signed out in another tab, sign in
+                again.
+              </p>
+            ) : null}
             {source && state.reason === "deleted" ? (
               <p className="text-muted-foreground mt-1">
                 Its text is gone, and so is the passage this answer cited.

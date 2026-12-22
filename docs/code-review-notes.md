@@ -5058,9 +5058,9 @@ four, failing on the code-point version.
 ## A panel that outlived its document, 18 December 2026
 
 - **Issue**: deleting a document while its citation was open left the panel showing its text, and
-  clicking the citation again changed nothing until a reload. `remove()` in the workspace shell
+  clicking the citation again changed nothing until the panel was closed. `remove()` in the shell
   refreshed the document list and never told the panel, and the panel's body is keyed by document,
-  so the same document never fetched again. The server was right all along: after a reload the
+  so the same document never fetched again. The server was right all along: opened again, the
   panel said the document was deleted. I found it in my live check of 1.16.4, deleting the PDF I had
   uploaded to try unpdf 3.1.0.
 
@@ -5090,3 +5090,65 @@ four, failing on the code-point version.
 - **Lesson**: **a snapshot is a second copy, and a deletion has to know about it.** The cascade
   tests proved that everything keyed to the document went. The copies were inside a JSON column,
   keyed to nothing, and the comment on that column called them a feature.
+
+## One status code for two facts, 22 December 2026
+
+- **Issue**: the document routes answer 404 for a document that is gone, and `authorizeWorkspace`
+  answers 404 for a reader who may not see the workspace, so as not to say that it exists. The
+  source panel read both as a delete. A reader whose session had ended was told that a document
+  still in the database had been deleted.
+
+- **Fix**: the routes' own 404 carries a reason code, and only that one means deleted. Any other
+  says that the document can't be opened right now, and what to do. Two integration tests per route,
+  one signed in and one signed out.
+
+- **Lesson**: **when two causes share a status code, the body has to tell them apart.** The shell
+  knew that they were alike and asked the document list, with a comment saying so. The loader, one
+  file away, did not.
+
+## Three views of one list, 22 December 2026
+
+- **Issue**: the document list, the chat and the open panel each learned of a delete in their own
+  way. After a delete whose list refresh failed, the panel said deleted while the row said Ready and
+  the chat still counted it. A document deleted in another tab left the list and stayed in the
+  panel, or the other way round. A delete whose reply was lost was reported as "nothing was
+  deleted".
+
+- **Fix**: `known-documents.ts` holds what the page knows, the last list and the confirmed deletes,
+  and all three read it. A lost reply asks the list before it claims anything, an older list never
+  replaces a newer one, and the panel and Retry report a document they find gone.
+
+- **Lesson**: **a fact shown in three places needs one place that knows it.** 1.16.5 had told the
+  panel about deletes and stopped there. Each view was right about what it had been told.
+
+## Refreshing at the moment it hurts, 22 December 2026
+
+- **Issue**: a delete or an upload changed the page's own copy of the document list and never told
+  Next, so Back restored the list from before the change. ADR 041 had the rule already: whatever
+  changes what the layout queries has to invalidate it.
+
+- **Fix**: my first version refreshed at once, and its review broke it twice. `/w/<id>` opens the
+  newest conversation, so a refresh could replace the one on screen, with the reader's draft. And a
+  refresh that cannot be fetched is replaced by a full page load, so losing the connection just
+  after a delete lost the page. It now refreshes when the reader leaves, which is the only time
+  anybody could see the old list.
+
+- **Lesson**: **ask when stale data can be seen, not only that it is stale.** Refreshing at once was
+  right about the data and wrong about the reader.
+
+## A refresh that took the question with it, 22 December 2026
+
+- **Issue**: the chat route stores a conversation before it answers. When a workspace's first answer
+  failed, the page refreshed all the same, found that empty conversation, opened it as a new panel,
+  and the question went with its error and its Retry. Offline, the failed refresh replaced the whole
+  page with the browser's error page. Found in a browser while testing another fix.
+
+- **Fix**: only a finished answer refreshes the page at once. My first version stopped there, and
+  its review left the page while an answer was streaming: that ends the turn too, the route stores
+  the answer all the same, and Back showed the conversation without it. A turn cut short now
+  refreshes the page when the reader leaves, which also brings back an answer they stopped. Back had
+  never shown that one.
+
+- **Lesson**: **a turn ends in four ways, and "after every turn" was written for one.** Finished,
+  failed, stopped, left: the old comment called the refresh safe, which was true of the first. My
+  first fix called it wrong for the rest, which was true of the second.
