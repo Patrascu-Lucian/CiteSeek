@@ -310,6 +310,20 @@ Flat — which is the result the shell change was aiming at, not an improvement 
 smaller than the hand-taken figures above because the compressor and the tag set are now written
 down; the two methods are comparable within themselves and not to each other.
 
+**Re-measured at v1.16.5**, by the same script against the v1.16.4 release build on the same
+machine. Here the lockfile is what changed, by the week's 18 dependency updates, beside one small
+fix:
+
+| Scripts on `/w/[id]` | v1.16.4 | v1.16.5 |          |
+| -------------------- | ------- | ------- | -------- |
+| Raw                  | 1117 KB | 865 KB  | −23%     |
+| Transferred (brotli) | 290 KB  | 234 KB  | **−19%** |
+
+The gain is upstream's: the chunk holding the AI SDK went from 385 KB to 154 KB raw, because its
+newer builds let a bundler drop most of the Zod code the page never runs, part of the gap recorded
+further down. The v1.16.4 column says something too. The page had grown from 254 KB to 290 KB since
+v1.4.0, and no release in between had measured it.
+
 **Lighthouse**, mobile emulation with its default throttling (Slow 4G, 4× CPU). The workspace
 needs a guest cookie: `proxy.ts` redirects a credential-less `/w/*` to `/sign-in`, so an
 anonymous run scores a different page entirely.
