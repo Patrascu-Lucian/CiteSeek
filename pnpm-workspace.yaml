@@ -69,7 +69,7 @@ overrides:
   # an unescaped module ID. Vitest starts no dev server outside UI or browser
   # mode, so the floor is hygiene, not exposure.
   vite: ^8.3.7
-  # Dev only: Stryker 10.1.1 pins minimatch 10, which GHSA-g3hv-75wg-m249
+  # Dev only: Stryker 10.2.0 pins minimatch 10, which GHSA-g3hv-75wg-m249
   # affects below 11.0.1. Scoped to it: eslint's 3.x copies sit below the
   # range, and 11 is not the API they were written against. shadcn's copy was
   # cleared by shadcn 4.23.1, not by this; the lockfile test covers both.
@@ -80,6 +80,7 @@ overrides:
   "minimatch@>=11.0.6 <11.0.10": ^11.0.10
   # Command injection on Windows through batch files (GHSA-ghv9-86vm-4v8m),
   # fixed in 7.1.0. Only the affected 7.0.x requests, so a dependent on 8.x is
-  # not held back; the lockfile test also covers 6.x. In production only
-  # through @ai-sdk/mcp, which the app never imports and no deploy traces.
+  # not held back; the lockfile test also covers 6.x. Deployed since ai 7.1.15,
+  # in a chunk only an AI Gateway token refresh loads, and the app never calls
+  # the gateway. No trace names it: Next bundles it.
   "cross-spawn@>=7.0.0 <7.1.0": ^7.1.0
