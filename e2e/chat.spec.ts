@@ -146,14 +146,21 @@ test.describe("asking a question", () => {
     await expect(page.getByText(ANSWERABLE)).toBeVisible();
   });
 
-  test("the panel closes with Escape", async ({ page }) => {
+  test("the panel closes with Escape, back to the citation that opened it", async ({
+    page,
+  }) => {
     await ask(page, ANSWERABLE);
-    await page.getByRole("button", { name: /^Citation 1:/ }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const chip = page.getByRole("button", { name: /^Citation 1:/ });
+    await chip.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("region", { name: /^Source text/ }),
+    ).toBeFocused();
 
     await page.keyboard.press("Escape");
 
     await expect(page.getByRole("dialog")).not.toBeVisible();
+    await expect(chip).toBeFocused();
   });
 });
 

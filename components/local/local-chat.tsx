@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ChatPanel } from "@/components/chat/chat-panel";
-import { SourcePanel } from "@/components/chat/source-panel";
+import {
+  type OpenCitation,
+  SourcePanel,
+  type SourceTarget,
+} from "@/components/chat/source-panel";
 import { Button } from "@/components/ui/button";
-import type { ChatSource } from "@/lib/ai/types";
 import {
   LOCAL_CHAT_MODEL_MB,
   chatModelStatus,
@@ -58,12 +61,9 @@ function initialLoad(): Load {
  */
 export function LocalChat({ filenames }: { filenames: readonly string[] }) {
   const [load, setLoad] = useState<Load>(initialLoad);
-  const [opened, setOpened] = useState<{
-    source: ChatSource;
-    claim: string | null;
-  } | null>(null);
-  const openSource = useCallback(
-    (source: ChatSource, claim: string | null) => setOpened({ source, claim }),
+  const [opened, setOpened] = useState<SourceTarget | null>(null);
+  const openSource = useCallback<OpenCitation>(
+    (source, claim) => setOpened({ kind: "citation", source, claim }),
     [],
   );
 
@@ -193,11 +193,11 @@ export function LocalChat({ filenames }: { filenames: readonly string[] }) {
         documents={filenames}
         canUpload
         onOpenSource={openSource}
-        openChunkId={opened?.source.chunkId ?? null}
+        openChunkId={opened?.kind === "citation" ? opened.source.chunkId : null}
       />
 
       <SourcePanel
-        target={opened ? { kind: "citation", ...opened } : null}
+        target={opened}
         loadText={localDocumentText}
         onClose={() => setOpened(null)}
       />

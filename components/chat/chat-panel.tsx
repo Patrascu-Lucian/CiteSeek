@@ -3,7 +3,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type ChatTransport } from "ai";
 import { MessageSquareOff, Trash2 } from "lucide-react";
 
-import type { ChatSource, ChatUIMessage } from "@/lib/ai/types";
+import type { ChatUIMessage } from "@/lib/ai/types";
 import { clearFromTurn, deleteConversationTurn } from "@/lib/chats/actions";
 import { type CapCopy, parseCapRefusal } from "@/lib/limits/caps";
 import { parseRefusal } from "@/lib/usage/limits";
@@ -12,6 +12,7 @@ import { Notice } from "@/components/ui/notice";
 import { ChatError } from "./chat-error";
 import { Composer } from "./composer";
 import { MessageList, warmAnswer } from "./message-list";
+import type { OpenCitation } from "./source-panel";
 
 /**
  * Owns the conversation. One owner of state, presentational children, no prop
@@ -29,6 +30,7 @@ export function ChatPanel({
   canUpload = false,
   isDemo = false,
   onOpenSource,
+  onTurnsRemoved,
   openChunkId,
   isGone,
   chatId = null,
@@ -68,7 +70,9 @@ export function ChatPanel({
   isDemo?: boolean;
   /** Lifted, because the document list opens the same panel and two of them can
    * be on screen at once otherwise. */
-  onOpenSource: (source: ChatSource, claim: string | null) => void;
+  onOpenSource: OpenCitation;
+  /** The messages that are gone, whose citations may still be open above. */
+  onTurnsRemoved?: (messageIds: readonly string[]) => void;
   /** Which chip reads as pressed. Owned above for the same reason. */
   openChunkId: string | null;
   /** Whether a cited document has been deleted since the answer was shown. */
@@ -177,6 +181,7 @@ export function ChatPanel({
 
       setDeleteError(null);
       setEditingId(null);
+      onTurnsRemoved?.(before.slice(from).map(({ id }) => id));
       ask(question);
     } catch {
       setMessages(before);
@@ -227,6 +232,7 @@ export function ChatPanel({
       }
 
       setDeleteError(null);
+      onTurnsRemoved?.([messageId]);
       onTurnComplete?.();
     } catch {
       setMessages(before);
@@ -331,6 +337,8 @@ export function ChatPanel({
           signedIn={signedIn}
           onRetry={() => {
             clearError();
+            const asked = messages.findLast(({ role }) => role === "user");
+            if (asked) onTurnsRemoved?.([asked.id]);
             void regenerate();
           }}
         />

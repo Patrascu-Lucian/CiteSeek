@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   type Mock,
@@ -12,7 +13,12 @@ import {
 
 import type { ChatSource } from "@/lib/ai/types";
 
-import { SourcePanel } from "./source-panel";
+import {
+  type LoadDocumentText,
+  type LoadState,
+  SourcePanel,
+  type SourceTarget,
+} from "./source-panel";
 import { DOCUMENT_NOT_FOUND } from "@/lib/documents/not-found";
 import { workspaceDocumentText } from "@/lib/documents/text-loader";
 
@@ -83,6 +89,28 @@ function renderPanel(props: Partial<Parameters<typeof SourcePanel>[0]> = {}) {
   );
 
   return { onClose };
+}
+
+const listed = (name: string) =>
+  ({
+    kind: "document",
+    documentId: name,
+    filename: `${name}.pdf`,
+  }) as const;
+
+/** A loader the test answers itself, so it can choose the order. */
+function answeredByHand() {
+  const asked: { answer: (contentText: string) => void; fail: () => void }[] =
+    [];
+  const loadText: LoadDocumentText = () =>
+    new Promise((resolve, reject) => {
+      asked.push({
+        answer: (contentText) => resolve({ status: "loaded", contentText }),
+        fail: () => reject(new Error("offline")),
+      });
+    });
+
+  return { asked, loadText };
 }
 
 describe("SourcePanel — the citation invariant, on screen", () => {
@@ -163,20 +191,14 @@ describe("SourcePanel — states", () => {
       status: 404,
       json: () => Promise.resolve(DOCUMENT_NOT_FOUND),
     });
-    renderPanel({
-      target: {
-        kind: "document",
-        documentId: "doc-1",
-        filename: "handbook.pdf",
-      },
-    });
+    renderPanel({ target: listed("handbook") });
 
     expect(await screen.findByText(/has been deleted/i)).toBeInTheDocument();
     expect(screen.queryByText(/passage/i)).not.toBeInTheDocument();
   });
 
   it.each([
-    [500, /^This source couldn't be loaded\.$/],
+    [500, /^This source couldn't be loaded\.Try again$/],
     [404, /^This document can't be opened right now\..*sign in again\.$/],
   ])(
     "promises no passage where none was saved, after a %i",
@@ -193,6 +215,94 @@ describe("SourcePanel — states", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(only);
     },
   );
+
+  it.each([
+    ["fails to load", { status: "error" }],
+    ["is deleted", { status: "unavailable", reason: "deleted" }],
+    ["has no text", { status: "unavailable", reason: "no-text" }],
+    ["is refused", { status: "unavailable", reason: "denied" }],
+  ] satisfies [string, LoadState][])(
+    "claims no full text for a document that %s",
+    async (_what, state) => {
+      renderPanel({
+        target: listed("handbook"),
+        loadText: () => Promise.resolve(state),
+      });
+
+      await screen.findByRole("region", { name: "About handbook.pdf" });
+      expect(screen.getByRole("dialog")).not.toHaveAccessibleDescription();
+    },
+  );
+
+  it("loads again on request, and keeps the keyboard's place", async () => {
+    const { asked, loadText } = answeredByHand();
+    renderPanel({ loadText });
+    asked[0]!.fail();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Try again" }),
+    );
+
+    expect(screen.getByText(/loading the source/i)).toBeInTheDocument();
+    expect(screen.getByRole("region")).toHaveFocus();
+
+    asked[1]!.answer(CONTENT);
+    expect((await screen.findByText(QUOTE)).tagName).toBe("MARK");
+  });
+
+  it("never shows one document's text under another", async () => {
+    const { asked, loadText } = answeredByHand();
+    const panel = (name: string) => (
+      <SourcePanel
+        target={listed(name)}
+        loadText={loadText}
+        onClose={vi.fn()}
+      />
+    );
+    const { rerender } = render(panel("first"));
+    asked[0]!.answer("Text of the first.");
+    await screen.findByText("Text of the first.");
+
+    rerender(panel("second"));
+    expect(screen.queryByText("Text of the first.")).not.toBeInTheDocument();
+
+    rerender(panel("third"));
+    asked[2]!.answer("Text of the third.");
+    await screen.findByText("Text of the third.");
+    await act(async () => {
+      asked[1]!.answer("Text of the second, late.");
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText("Text of the third.")).toBeInTheDocument();
+  });
+
+  it("asks for nothing when the document is known to be deleted", () => {
+    const { asked, loadText } = answeredByHand();
+    renderPanel({ loadText, deleted: true });
+
+    expect(
+      screen.getByText("This document has been deleted."),
+    ).toBeInTheDocument();
+    expect(asked).toHaveLength(0);
+  });
+
+  it("lays the saved passage out in its own lines", async () => {
+    mockFetch({ ok: false, status: 500 });
+    renderPanel({
+      target: {
+        kind: "citation",
+        source: source({ quote: "Rates\n1. Train\n2. Bus, which\nis slower" }),
+        claim: null,
+      },
+    });
+
+    const passage = await screen.findByText(/^Rates/);
+    expect(passage.textContent).toBe(
+      "Rates\n1. Train\n2. Bus, which is slower",
+    );
+    expect(passage).toHaveClass("whitespace-pre-wrap");
+  });
 
   it("does not call a document deleted when the reader was refused", async () => {
     mockFetch({
@@ -384,17 +494,16 @@ describe("SourcePanel — heading and dismissal", () => {
     );
   });
 
-  it("is described as the full text when opened from the list", async () => {
-    loaded();
-    renderPanel({
-      target: {
-        kind: "document",
-        documentId: "doc-1",
-        filename: "handbook.pdf",
-      },
-    });
+  it("is described as the full text once a document from the list has it", async () => {
+    const { asked, loadText } = answeredByHand();
+    renderPanel({ target: listed("handbook"), loadText });
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).not.toHaveAccessibleDescription();
 
-    expect(await screen.findByRole("dialog")).toHaveAccessibleDescription(
+    asked[0]!.answer(CONTENT);
+
+    await screen.findByText(CONTENT);
+    expect(dialog).toHaveAccessibleDescription(
       "The full text, as it was extracted",
     );
   });
@@ -439,6 +548,89 @@ describe("SourcePanel — heading and dismissal", () => {
     await waitFor(() => {
       const dialog = screen.getByRole("dialog");
       expect(dialog.contains(document.activeElement)).toBe(true);
+    });
+  });
+
+  describe("where closing it leaves the keyboard", () => {
+    /** Two things that open the panel, one that can go, and a field. */
+    function Page() {
+      const [target, setTarget] = useState<SourceTarget | null>(null);
+      const [firstIsHere, setFirstIsHere] = useState(true);
+      const opener = (name: string) => (
+        <button onClick={() => setTarget(listed(name))}>{name}</button>
+      );
+
+      return (
+        <>
+          <h2 id="documents-heading" tabIndex={-1}>
+            Documents
+          </h2>
+          {firstIsHere ? opener("first") : null}
+          {opener("second")}
+          <button onClick={() => setFirstIsHere(false)}>Remove first</button>
+          <input aria-label="Question" />
+          <SourcePanel
+            target={target}
+            loadText={loadText}
+            fallbackFocusId="documents-heading"
+            onClose={() => setTarget(null)}
+          />
+        </>
+      );
+    }
+
+    const press = (name: string) =>
+      userEvent.click(screen.getByRole("button", { name }));
+    const region = () => screen.findByRole("region");
+
+    beforeEach(() => {
+      loaded();
+      render(<Page />);
+    });
+
+    it.each([
+      ["Escape", () => userEvent.keyboard("{Escape}")],
+      ["the close button", () => press("Close")],
+    ])("is on what opened it, after %s", async (_how, close) => {
+      await press("first");
+      await waitFor(async () => expect(await region()).toHaveFocus());
+      const opener = screen.getByRole("button", { name: "first" });
+      const focus = vi.spyOn(opener, "focus");
+
+      await close();
+
+      expect(opener).toHaveFocus();
+      expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    });
+
+    it("is on the last thing that opened it", async () => {
+      await press("first");
+      await press("second");
+      (await region()).focus();
+
+      await userEvent.keyboard("{Escape}");
+
+      expect(screen.getByRole("button", { name: "second" })).toHaveFocus();
+    });
+
+    it("is on the fallback when what opened it is gone", async () => {
+      await press("first");
+      await press("Remove first");
+      (await region()).focus();
+
+      await userEvent.keyboard("{Escape}");
+
+      expect(screen.getByRole("heading", { name: "Documents" })).toHaveFocus();
+    });
+
+    it("is where the reader went, when Escape closes it from there", async () => {
+      await press("first");
+      await userEvent.click(screen.getByLabelText("Question"));
+
+      await userEvent.keyboard("{Escape}");
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Question")).toHaveFocus();
     });
   });
 

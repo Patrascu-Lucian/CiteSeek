@@ -27,6 +27,7 @@ function renderAnswer(props: Partial<Parameters<typeof Answer>[0]> = {}) {
     <Answer
       text="Expenses are paid in 30 days [1]."
       sources={[source()]}
+      questionId="question-1"
       onSelectSource={onSelectSource}
       selectedChunkId={null}
       {...props}
@@ -60,6 +61,7 @@ describe("Answer — citation markers", () => {
     expect(onSelectSource).toHaveBeenCalledWith(
       expect.objectContaining({ chunkId: "chunk-1", marker: 1 }),
       "Expenses are paid in 30 days.",
+      "question-1",
     );
   });
 
@@ -76,6 +78,7 @@ describe("Answer — citation markers", () => {
     expect(onSelectSource).toHaveBeenCalledWith(
       expect.objectContaining({ marker: 2 }),
       "Travel is booked ahead.",
+      "question-1",
     );
   });
 

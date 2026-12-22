@@ -34,12 +34,14 @@ export function ConversationList({
   chats,
   activeChatId,
   onChanged,
+  onDeleted,
 }: {
   workspaceId: string;
   chats: readonly ChatSummary[];
   activeChatId: string | null;
   /** Called after a rename or delete, so the server data can be refetched. */
   onChanged: () => void;
+  onDeleted?: (chatId: string) => void;
 }) {
   const router = useRouter();
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -99,6 +101,7 @@ export function ConversationList({
     if (chatId === activeChatId) {
       router.push(`/w/${workspaceId}`);
     }
+    onDeleted?.(chatId);
     onChanged();
   }
 
