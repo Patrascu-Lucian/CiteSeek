@@ -217,7 +217,9 @@ export function DocumentList({
                         </AlertDialogTitle>
                         <AlertDialogDescription>
                           This removes the document, its extracted text and
-                          every passage indexed from it. It cannot be undone.
+                          every passage taken from it, including the ones saved
+                          with earlier answers. The answers themselves stay.
+                          This cannot be undone.
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>

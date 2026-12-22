@@ -27,13 +27,8 @@ export async function GET(
   return NextResponse.json({ document: { id, filename, contentText } });
 }
 
-/**
- * Real deletion.
- *
- * Chunks and their embeddings go with the row via `ON DELETE CASCADE`, and the
- * extracted text is a column on the document rather than a file elsewhere — so
- * there is nothing left behind and nothing to orphan.
- */
+/** Real deletion: the row with its text, the chunks and embeddings by cascade,
+ * and the passages saved with earlier answers (ADR 068). */
 export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ workspaceId: string; documentId: string }> },

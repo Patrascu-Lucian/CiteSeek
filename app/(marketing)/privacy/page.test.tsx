@@ -214,6 +214,19 @@ describe("the privacy page", () => {
     ).toBeInTheDocument();
   });
 
+  it("says what deleting a document takes out of earlier answers", () => {
+    render(<PrivacyPage />);
+
+    expect(
+      screen.getByText(/clears its passages from the answers that used them/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /answers themselves stay, with the name of the file, the pages they cite and any of its words they repeat/i,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("says how long the database host can still restore what was deleted", () => {
     render(<PrivacyPage />);
 

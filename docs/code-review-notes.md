@@ -5072,3 +5072,21 @@ four, failing on the code-point version.
 - **Lesson**: **a view that keeps what it loaded has to hear about every delete, not only the list
   that shows it.** The panel was right about any document it had not loaded yet, which is why no
   test noticed: none deleted a document while its text was on screen.
+
+## A deletion that kept its own copies, 22 December 2026
+
+- **Issue**: the privacy page says that deleting a document removes its text, its passages and their
+  embeddings. Every answer is saved with the text of each passage retrieved for it, and no cascade
+  reaches those copies. One question about a document of eight passages, answered with a single
+  citation, left all eight in the conversation after the delete. Found by the review of 1.16.5's
+  panel fix, which asked what else still held a deleted document.
+
+- **Fix**: ADR 068. Deleting a document empties its passages in saved answers, in the same
+  transaction, and an answer saved after the delete looks again before it stores any. The first
+  version deadlocked when three documents were deleted at once, so every writer now locks documents,
+  conversations and messages in one order. The check that fails stuck uploads follows no order, and
+  skips a document that is held.
+
+- **Lesson**: **a snapshot is a second copy, and a deletion has to know about it.** The cascade
+  tests proved that everything keyed to the document went. The copies were inside a JSON column,
+  keyed to nothing, and the comment on that column called them a feature.
