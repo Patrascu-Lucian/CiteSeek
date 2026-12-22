@@ -48,8 +48,8 @@ test("a delete that never reaches the server keeps the document, and says so", a
     page.getByText("Could not reach the server, so nothing was deleted."),
   ).toBeVisible();
   await expect(
-    page.getByRole("listitem").filter({ hasText: "handbook.pdf" }),
-  ).toBeVisible();
+    page.getByRole("button", { name: "Delete handbook.pdf" }),
+  ).toBeFocused();
   expect(await violationsOn(page)).toEqual([]);
 });
 
@@ -93,4 +93,38 @@ test("Back lists a new document, and not a deleted one", async ({
   await awayAndBack();
   await expect(row("notes.md")).toBeVisible();
   await expect(row("handbook.pdf")).toHaveCount(0);
+});
+
+test("a document deleted while it is open says so, and the keyboard keeps its place", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn.sql`
+    insert into documents (workspace_id, filename, mime_type, size_bytes, status, content_text, chunk_count)
+    values (${signedIn.workspaceId}, 'handbook.pdf', 'application/pdf', 2048, 'ready', 'Grounded.', 1)`;
+
+  await page.goto(`/w/${signedIn.workspaceId}`);
+  await hydrated(page, UPLOAD_INPUT);
+  await page.getByRole("button", { name: "handbook.pdf", exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByText("Grounded.")).toBeVisible();
+
+  // By keyboard: at this width the open panel covers the row's buttons.
+  await page.getByRole("button", { name: "Delete handbook.pdf" }).focus();
+  await page.keyboard.press("Enter");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete" })
+    .focus();
+  await page.keyboard.press("Enter");
+
+  await expect(
+    panel.getByText("This document has been deleted."),
+  ).toBeVisible();
+  await expect(panel.getByText("Grounded.")).toHaveCount(0);
+  await expect(page.getByText("handbook.pdf was deleted.")).toBeAttached();
+  await expect(
+    page.getByRole("heading", { name: "Documents", exact: true }),
+  ).toBeFocused();
+  expect(await violationsOn(page)).toEqual([]);
 });

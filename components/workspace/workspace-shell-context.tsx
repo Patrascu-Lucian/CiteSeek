@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 
-import type { ChatSource } from "@/lib/ai/types";
+import type { OpenCitation } from "@/components/chat/source-panel";
 
 /** Context because the chat arrives as `children`, which a layout cannot pass
  * props to. Live shell state only — the rest stays a prop (ADR 041). */
@@ -11,7 +11,8 @@ export type WorkspaceShellValue = {
   hasReadyDocuments: boolean;
   readyFilenames: readonly string[];
   /** One panel, two openers: a citation here, a document in the list. */
-  openSource: (source: ChatSource, claim: string | null) => void;
+  openSource: OpenCitation;
+  closeSourceOf: (messageIds: readonly string[]) => void;
   openChunkId: string | null;
   /** The answers on screen still hold the passages of a deleted document. */
   isGone: (documentId: string) => boolean;

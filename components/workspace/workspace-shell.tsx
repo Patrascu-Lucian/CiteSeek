@@ -12,6 +12,7 @@ import { isDocumentNotFound } from "@/lib/documents/not-found";
 import { workspaceDocumentText } from "@/lib/documents/text-loader";
 import {
   type LoadDocumentText,
+  type OpenCitation,
   SourcePanel,
   type SourceTarget,
   documentIdOf,
@@ -23,7 +24,6 @@ import { createConversation } from "@/lib/chats/actions";
 import { uploadToWorkspace } from "@/lib/documents/upload";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import type { ChatSource } from "@/lib/ai/types";
 import type { ChatSummary } from "@/lib/chats/queries";
 import type { DocumentSummary } from "@/lib/documents/queries";
 import { CAP_PARAM, type CapCopy } from "@/lib/limits/caps";
@@ -47,6 +47,15 @@ const RELOAD_TO_CHECK =
   "Reload the page to check. If you signed out in another tab, sign in again.";
 
 const STILL_HERE = "That document is still here";
+
+/** What the panel shows. A citation keeps where it was opened, because its answer
+ * can be deleted while it is on screen. */
+type Opened =
+  | { target: Extract<SourceTarget, { kind: "document" }>; from?: undefined }
+  | {
+      target: Extract<SourceTarget, { kind: "citation" }>;
+      from: { questionId: string | undefined; chatId: string | null };
+    };
 
 function isInFlight(documents: readonly DocumentSummary[]): boolean {
   return documents.some(
@@ -95,12 +104,16 @@ export function WorkspaceShell({
     (CapCopy & { documentId: string }) | null
   >(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const hadFocus = useRef(false);
 
-  const [source, setSource] = useState<SourceTarget | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
 
   const documentsChanged = useRefreshOnLeaving();
   const forget = useCallback(
     (documentId: string) => {
+      hadFocus.current = document.activeElement !== document.body;
       setKnown((current) => withDeleted(current, documentId));
       documentsChanged();
     },
@@ -168,6 +181,15 @@ export function WorkspaceShell({
     return () => clearInterval(timer);
   }, [documents, refresh]);
 
+  // A deleted row takes its focused button with it. Asked before it went as well,
+  // because a click into text also leaves focus on the body.
+  useEffect(() => {
+    if (hadFocus.current && document.activeElement === document.body) {
+      headingRef.current?.focus({ preventScroll: true });
+    }
+    hadFocus.current = false;
+  }, [known.deleted]);
+
   /** Null when the document is gone, whoever deleted it. */
   async function whyNotDeleted(
     documentId: string,
@@ -201,9 +223,11 @@ export function WorkspaceShell({
     };
   }
 
-  async function remove(documentId: string) {
+  async function remove(documentId: string, filename: string) {
     setBusyId(documentId);
     setActionError(null);
+    // Emptied first, or a second delete of the same name is not announced.
+    setAnnouncement("");
 
     const response = await fetch(
       `/api/w/${workspaceId}/documents/${documentId}`,
@@ -211,12 +235,16 @@ export function WorkspaceShell({
     ).catch(() => null);
     const failure = await whyNotDeleted(documentId, response);
 
-    if (failure) setActionError({ documentId, ...failure });
-    else forget(documentId);
+    if (failure) {
+      setActionError({ documentId, ...failure });
+    } else {
+      forget(documentId);
+      setAnnouncement(`${filename} was deleted.`);
+    }
     setBusyId(null);
   }
 
-  async function retry(documentId: string) {
+  async function retry(documentId: string, filename: string) {
     const notRetried = (detail: string) =>
       setActionError({
         documentId,
@@ -233,6 +261,7 @@ export function WorkspaceShell({
       );
       if (await isDocumentNotFound(response)) {
         forget(documentId);
+        setAnnouncement(`${filename} was deleted.`);
         return;
       }
       if (!response.ok) {
@@ -273,9 +302,23 @@ export function WorkspaceShell({
     [documents],
   );
 
-  const openSource = useCallback(
-    (chatSource: ChatSource, claim: string | null) =>
-      setSource({ kind: "citation", source: chatSource, claim }),
+  const openSource = useCallback<OpenCitation>(
+    (source, claim, questionId) =>
+      setOpened({
+        target: { kind: "citation", source, claim },
+        from: { questionId, chatId: activeChatId },
+      }),
+    [activeChatId],
+  );
+
+  const closeSourceOf = useCallback(
+    (messageIds: readonly string[]) =>
+      setOpened((current) =>
+        current?.from?.questionId &&
+        messageIds.includes(current.from.questionId)
+          ? null
+          : current,
+      ),
     [],
   );
 
@@ -284,10 +327,14 @@ export function WorkspaceShell({
       hasReadyDocuments: readyFilenames.length > 0,
       readyFilenames,
       openSource,
-      openChunkId: source?.kind === "citation" ? source.source.chunkId : null,
+      closeSourceOf,
+      openChunkId:
+        opened?.target.kind === "citation"
+          ? opened.target.source.chunkId
+          : null,
       isGone: (documentId: string) => isGone(known, documentId),
     }),
-    [readyFilenames, openSource, source, known],
+    [readyFilenames, openSource, closeSourceOf, opened, known],
   );
 
   // Asking first where asking is all a reader can do. `canWrite` is fixed per
@@ -301,9 +348,19 @@ export function WorkspaceShell({
       {canWrite ? null : chat}
 
       <section aria-labelledby="documents-heading" className="mt-10 space-y-4">
-        <h2 id="documents-heading" className="text-lg font-medium">
+        <h2
+          ref={headingRef}
+          id="documents-heading"
+          tabIndex={-1}
+          className="text-lg font-medium outline-none"
+        >
           Documents
         </h2>
+        {/* `aria-live` spelled out: a dialog hides the page behind it except for
+            elements that carry it, and a quick delete ends before its dialog. */}
+        <p role="status" aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
 
         <div className="space-y-4">
           {canWrite ? (
@@ -311,6 +368,7 @@ export function WorkspaceShell({
               <UploadDropzone
                 send={uploadToWorkspace(workspaceId)}
                 onUploaded={async () => {
+                  setAnnouncement("");
                   documentsChanged();
                   await refresh();
                 }}
@@ -337,10 +395,12 @@ export function WorkspaceShell({
             pollError={pollError}
             // `void`: the prop returns void, and a floating promise on an event handler
             // silently swallows rejections.
-            onRetry={(id) => void retry(id)}
-            onDelete={(id) => void remove(id)}
+            onRetry={(id, filename) => void retry(id, filename)}
+            onDelete={(id, filename) => void remove(id, filename)}
             onOpen={(documentId, filename) => {
-              setSource({ kind: "document", documentId, filename });
+              setOpened({
+                target: { kind: "document", documentId, filename },
+              });
             }}
           />
 
@@ -418,6 +478,14 @@ export function WorkspaceShell({
             chats={chats}
             activeChatId={activeChatId}
             onChanged={refreshFromServer}
+            onDeleted={(chatId) => {
+              // No chat id was known yet if its first answer was still arriving.
+              setOpened((current) =>
+                current?.from && (current.from.chatId ?? chatId) === chatId
+                  ? null
+                  : current,
+              );
+            }}
           />
         </section>
       ) : null}
@@ -425,10 +493,11 @@ export function WorkspaceShell({
       {canWrite ? chat : null}
 
       <SourcePanel
-        target={source}
+        target={opened?.target ?? null}
         loadText={loadDocumentText}
-        deleted={source !== null && isGone(known, documentIdOf(source))}
-        onClose={() => setSource(null)}
+        deleted={opened !== null && isGone(known, documentIdOf(opened.target))}
+        fallbackFocusId={opened?.from ? "chat-heading" : "documents-heading"}
+        onClose={() => setOpened(null)}
       />
     </>
   );

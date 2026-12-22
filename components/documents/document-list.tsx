@@ -89,8 +89,8 @@ export function DocumentList({
   canWrite: boolean;
   busyId?: string | null;
   pollError?: string | null;
-  onRetry?: (documentId: string) => void;
-  onDelete?: (documentId: string) => void;
+  onRetry?: (documentId: string, filename: string) => void;
+  onDelete?: (documentId: string, filename: string) => void;
   onOpen?: (documentId: string, filename: string) => void;
 }) {
   if (documents.length === 0) {
@@ -191,7 +191,7 @@ export function DocumentList({
                       variant="ghost"
                       size="sm"
                       disabled={busyId === document.id}
-                      onClick={() => onRetry?.(document.id)}
+                      onClick={() => onRetry?.(document.id, document.filename)}
                     >
                       <RotateCcw aria-hidden="true" className="size-4" />
                       Retry
@@ -204,7 +204,13 @@ export function DocumentList({
                         type="button"
                         variant="ghost-destructive"
                         size="icon-sm"
-                        disabled={busyId === document.id}
+                        // Not `disabled`: the dialog gives focus back to this
+                        // button, and a disabled one lets it fall to the page.
+                        aria-disabled={busyId === document.id}
+                        className="aria-disabled:opacity-50"
+                        onClick={(event) => {
+                          if (busyId === document.id) event.preventDefault();
+                        }}
                         aria-label={`Delete ${document.filename}`}
                       >
                         <Trash2 aria-hidden="true" className="size-4" />
@@ -225,7 +231,9 @@ export function DocumentList({
                       <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction
-                          onClick={() => onDelete?.(document.id)}
+                          onClick={() =>
+                            onDelete?.(document.id, document.filename)
+                          }
                         >
                           Delete
                         </AlertDialogAction>

@@ -30,8 +30,14 @@ export function ChatSection({
   messageCap: CapCopy | null;
 }) {
   const router = useRouter();
-  const { hasReadyDocuments, readyFilenames, openSource, openChunkId, isGone } =
-    useWorkspaceShell();
+  const {
+    hasReadyDocuments,
+    readyFilenames,
+    openSource,
+    closeSourceOf,
+    openChunkId,
+    isGone,
+  } = useWorkspaceShell();
 
   // Reaches the layout too, which is what keeps the conversation list current.
   const refreshFromServer = useCallback(() => router.refresh(), [router]);
@@ -39,7 +45,13 @@ export function ChatSection({
 
   return (
     <section aria-labelledby="chat-heading" className="mt-12 space-y-4">
-      <h2 id="chat-heading" className="text-lg font-medium">
+      {/* Focusable for the source panel, which closes to here when the citation
+          that opened it is gone. */}
+      <h2
+        id="chat-heading"
+        tabIndex={-1}
+        className="text-lg font-medium outline-none"
+      >
         Ask
       </h2>
 
@@ -53,6 +65,7 @@ export function ChatSection({
         signedIn={signedIn}
         isDemo={isDemo}
         onOpenSource={openSource}
+        onTurnsRemoved={closeSourceOf}
         openChunkId={openChunkId}
         isGone={isGone}
         initialMessages={initialMessages}

@@ -19,9 +19,14 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
 
-/** The action reaches Auth.js through `authorizeWorkspace`, which has no server
- * to run in here. Its own behaviour is covered in `actions.integration.test.ts`. */
-vi.mock("@/lib/chats/actions", () => ({ createConversation: vi.fn() }));
+/** The actions reach Auth.js through `authorizeWorkspace`, which has no server
+ * to run in here. Their behaviour is covered in `actions.integration.test.ts`. */
+const actions = vi.hoisted(() => ({
+  createConversation: vi.fn(),
+  deleteConversationTurn: vi.fn(),
+  clearFromTurn: vi.fn(),
+}));
+vi.mock("@/lib/chats/actions", () => actions);
 
 type TurnEnd = { isAbort: boolean; isError: boolean };
 const FINISHED: TurnEnd = { isAbort: false, isError: false };
@@ -29,6 +34,7 @@ const FINISHED: TurnEnd = { isAbort: false, isError: false };
 /** The stub keeps `onFinish` so a test can end a turn — the event this reacts to. */
 const chat = vi.hoisted(() => ({
   onFinish: undefined as ((end: TurnEnd) => void) | undefined,
+  error: undefined as Error | undefined,
 }));
 
 vi.mock("@ai-sdk/react", async () => {
@@ -44,12 +50,13 @@ vi.mock("@ai-sdk/react", async () => {
       // `useState`, not the prop returned directly: the real `useChat` seeds
       // once per mount, and a mock that echoed the prop would pass the tests
       // below whether or not the transcript follows the conversation.
-      const [messages] = useState(options.messages ?? []);
+      const [messages, setMessages] = useState(options.messages ?? []);
 
       return {
         messages,
+        setMessages,
         status: "ready",
-        error: undefined,
+        error: chat.error,
         sendMessage: vi.fn(),
         regenerate: vi.fn(),
         stop: vi.fn(),
@@ -93,6 +100,7 @@ function pollReturns(documents: DocumentSummary[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   chat.onFinish = undefined;
+  chat.error = undefined;
   nav.pathname = "/w/w1";
   nav.search = "";
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -515,6 +523,9 @@ describe("a delete or retry that fails", () => {
       expect(
         await screen.findByText("Nothing to search yet."),
       ).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "handbook.pdf was deleted.",
+      );
       expect(screen.queryByText("handbook.pdf")).not.toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     },
@@ -725,6 +736,164 @@ describe("a delete or retry that fails", () => {
   });
 });
 
+describe("what a delete leaves the keyboard and a screen reader", () => {
+  const twin = doc({ ...READY, id: "doc-2" });
+  const heading = () => screen.getByRole("heading", { name: "Documents" });
+  const announced = () => screen.getByRole("status");
+
+  /** A server that answers each DELETE when told to, and lists what is left. */
+  function answeringLater(documents: DocumentSummary[]) {
+    const server = {
+      held: documents,
+      settle: undefined as undefined | ((ok: boolean) => void),
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        init?.method === "DELETE"
+          ? new Promise<Response>((resolve, reject) => {
+              server.settle = (ok) => {
+                if (!ok) return reject(new TypeError("Failed to fetch"));
+                const id = url.split("/").pop();
+                server.held = server.held.filter((held) => held.id !== id);
+                resolve(new Response(null, { status: 204 }));
+              };
+            })
+          : Promise.resolve(Response.json({ documents: server.held })),
+      ),
+    );
+
+    return server;
+  }
+
+  const deleteButton = () =>
+    screen.getAllByRole("button", { name: "Delete handbook.pdf" })[0]!;
+
+  /** The dialog has closed and given its focus back, and the request is out. */
+  async function startDelete() {
+    await userEvent.click(deleteButton());
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+    await waitFor(() => expect(deleteButton()).toHaveFocus());
+  }
+
+  it("moves to the heading when the row goes, and says what was deleted", async () => {
+    const server = answeringLater([doc(READY)]);
+    renderWorkspace({ documents: [doc(READY)] });
+
+    await startDelete();
+    const focus = vi.spyOn(heading(), "focus");
+    act(() => server.settle!(true));
+
+    await waitFor(() => expect(heading()).toHaveFocus());
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    expect(announced()).toHaveTextContent("handbook.pdf was deleted.");
+    // The dialog that is still closing hides whatever does not carry it.
+    expect(announced()).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("does not move to the heading on arrival, nor with a later list", async () => {
+    pollReturns([doc(READY)]);
+    renderWorkspace({ documents: [doc()] });
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    await screen.findByText(/3 passages/);
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it("stays on the button when the delete fails", async () => {
+    const server = answeringLater([doc(READY)]);
+    renderWorkspace({ documents: [doc(READY)] });
+
+    await startDelete();
+    act(() => server.settle!(false));
+
+    await screen.findByText("That document is still here");
+    expect(deleteButton()).toHaveFocus();
+    expect(announced()).toBeEmptyDOMElement();
+  });
+
+  it("stays where the reader has gone since", async () => {
+    const server = answeringLater([doc(READY), twin]);
+    renderWorkspace({ documents: [doc(READY), twin] });
+
+    await startDelete();
+    const composer = screen.getByRole("textbox", { name: /ask a question/i });
+    await userEvent.click(composer);
+    act(() => server.settle!(true));
+
+    await waitFor(() => {
+      expect(announced()).toHaveTextContent("handbook.pdf was deleted.");
+    });
+    expect(composer).toHaveFocus();
+  });
+
+  it("stays with a reader who has clicked into text since, where nothing has focus", async () => {
+    const server = answeringLater([doc(READY)]);
+    renderWorkspace({ documents: [doc(READY)] });
+
+    await startDelete();
+    await userEvent.click(heading());
+    act(() => heading().blur());
+    act(() => server.settle!(true));
+
+    await waitFor(() => {
+      expect(announced()).toHaveTextContent("handbook.pdf was deleted.");
+    });
+    expect(document.body).toHaveFocus();
+  });
+
+  it("asks nothing twice while it is deleting, and holds up no other row", async () => {
+    answeringLater([doc(READY), twin]);
+    renderWorkspace({ documents: [doc(READY), twin] });
+
+    await startDelete();
+    await userEvent.click(deleteButton());
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("button", { name: "Delete handbook.pdf" })
+        .map((button) => button.getAttribute("aria-disabled")),
+    ).toEqual(["true", "false"]);
+  });
+
+  it("stops saying so once something is uploaded", async () => {
+    const server = answeringLater([doc(READY)]);
+    renderWorkspace({ documents: [doc(READY)] });
+    await startDelete();
+    act(() => server.settle!(true));
+    await waitFor(() => expect(announced()).not.toBeEmptyDOMElement());
+
+    await userEvent.upload(
+      document.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(["Grounded."], "handbook.md", { type: "text/markdown" }),
+    );
+
+    await waitFor(() => expect(announced()).toBeEmptyDOMElement());
+  });
+
+  it("announces a second delete of the same name", async () => {
+    const server = answeringLater([doc(READY), twin]);
+    renderWorkspace({ documents: [doc(READY), twin] });
+
+    await startDelete();
+    act(() => server.settle!(true));
+    await waitFor(() => expect(announced()).not.toBeEmptyDOMElement());
+
+    await startDelete();
+    expect(announced()).toBeEmptyDOMElement();
+    act(() => server.settle!(true));
+    await waitFor(() => {
+      expect(announced()).toHaveTextContent("handbook.pdf was deleted.");
+    });
+  });
+});
+
 describe("an open source whose document is deleted", () => {
   const TEXT = "Travel policy. Expenses are reimbursed within 30 days.";
 
@@ -840,6 +1009,36 @@ describe("an open source whose document is deleted", () => {
     expect(
       await within(panel).findByText("This document has been deleted."),
     ).toBeInTheDocument();
+    // The status line says it already.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("closes to the Documents heading when its row is gone", async () => {
+    serverHolding([doc(READY)]);
+    renderCited([doc(READY)]);
+    const panel = await open("handbook.pdf");
+    await deleteDocument("handbook.pdf");
+    await within(panel).findByText("This document has been deleted.");
+
+    act(() => within(panel).getByRole("region").focus());
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.getByRole("heading", { name: "Documents" })).toHaveFocus();
+  });
+
+  it("closes to the chat when its citation is in another conversation", async () => {
+    serverHolding([doc(READY)]);
+    const shown = { documents: [doc(READY)], initialMessages: cited };
+    const { rerender } = renderWorkspace({ ...shown, activeChatId: "chat-1" });
+    const panel = await openCitation();
+
+    rerender(
+      workspace({ ...shown, activeChatId: "chat-2", initialMessages: [] }),
+    );
+    act(() => within(panel).getByRole("region").focus());
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.getByRole("heading", { name: "Ask" })).toHaveFocus();
   });
 
   it("says so when the document is deleted in another tab", async () => {
@@ -935,6 +1134,165 @@ describe("an open source whose document is deleted", () => {
       await screen.findByText("That document is still here"),
     ).toBeInTheDocument();
     expect(within(panel).getByText(/Travel policy\./)).toBeInTheDocument();
+  });
+});
+
+describe("an open citation whose answer goes", () => {
+  const exchange = (n: number): ChatUIMessage[] => [
+    {
+      id: `q${n}`,
+      role: "user",
+      parts: [{ type: "text", text: `Question ${n}?` }],
+    },
+    {
+      id: `a${n}`,
+      role: "assistant",
+      parts: [
+        {
+          type: "data-sources",
+          id: "sources",
+          data: [
+            {
+              marker: 1,
+              chunkId: `chunk-${n}`,
+              documentId: "doc-1",
+              filename: "handbook.pdf",
+              pageNumber: n,
+              charStart: 0,
+              charEnd: 9,
+              quote: "Grounded.",
+            },
+          ],
+        },
+        { type: "text", text: `Answer ${n} [1].` },
+      ],
+    },
+  ];
+
+  const chats = ["First", "Second"].map((title, index) => ({
+    id: `chat-${index + 1}`,
+    title,
+    updatedAt: new Date("2026-07-29T10:00:00Z"),
+    messageCount: 4,
+  }));
+
+  const press = async (name: string | RegExp) =>
+    userEvent.click(await screen.findByRole("button", { name }));
+
+  async function deleteExchange(n: number) {
+    await press(new RegExp(`^Delete the exchange starting “Question ${n}`));
+    await press("Delete exchange");
+  }
+
+  async function editQuestion(n: number) {
+    await press(new RegExp(`^Edit the question “Question ${n}`));
+    await press("Ask again");
+  }
+
+  async function deleteConversation(title: string) {
+    await press(`Delete ${title}`);
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: /delete/i,
+      }),
+    );
+  }
+
+  /** The second answer's citation is open, in the first conversation. */
+  async function openSecondCitation(name = "Citation 1: handbook.pdf, page 2") {
+    pollReturns([doc(READY)]);
+    Element.prototype.scrollIntoView = vi.fn();
+    renderWorkspace({
+      documents: [doc(READY)],
+      activeChatId: "chat-1",
+      initialMessages: [...exchange(1), ...exchange(2)],
+      chats,
+    });
+    await press(name);
+    await screen.findByRole("dialog");
+  }
+
+  beforeEach(() => {
+    actions.deleteConversationTurn.mockResolvedValue({ deleted: true });
+    actions.clearFromTurn.mockResolvedValue({ cleared: true });
+  });
+
+  it.each([
+    ["its exchange is deleted", () => deleteExchange(2)],
+    ["its question is edited", () => editQuestion(2)],
+    ["a question above it is edited", () => editQuestion(1)],
+    ["its conversation is deleted", () => deleteConversation("First")],
+  ])("closes the panel when %s", async (_what, act) => {
+    await openSecondCitation();
+
+    await act();
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("closes the panel when its half-finished answer is asked for again", async () => {
+    chat.error = new Error("lost");
+    await openSecondCitation();
+
+    await press("Retry");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    ["another exchange is deleted", () => deleteExchange(1)],
+    ["another conversation is deleted", () => deleteConversation("Second")],
+  ])("leaves it open when %s", async (_what, act) => {
+    await openSecondCitation();
+
+    await act();
+    await waitFor(() => {
+      expect(router.refresh).toHaveBeenCalled();
+    });
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("leaves it open when nothing was deleted", async () => {
+    actions.deleteConversationTurn.mockResolvedValue({ deleted: false });
+    await openSecondCitation();
+
+    await deleteExchange(2);
+
+    await screen.findByText("That exchange is still here");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("closes with a conversation that was not listed when it was opened", async () => {
+    pollReturns([doc(READY)]);
+    Element.prototype.scrollIntoView = vi.fn();
+    const first = { documents: [doc(READY)], initialMessages: exchange(1) };
+    const { rerender } = renderWorkspace(first);
+    await press("Citation 1: handbook.pdf, page 1");
+    await screen.findByRole("dialog");
+
+    rerender(workspace({ ...first, activeChatId: "chat-1", chats }));
+    await deleteConversation("First");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("leaves a document opened from the list alone", async () => {
+    await openSecondCitation("handbook.pdf");
+
+    await deleteExchange(2);
+    await deleteConversation("First");
+    await waitFor(() => {
+      expect(router.push).toHaveBeenCalled();
+    });
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });
 

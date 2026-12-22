@@ -5152,3 +5152,47 @@ four, failing on the code-point version.
 - **Lesson**: **a turn ends in four ways, and "after every turn" was written for one.** Finished,
   failed, stopped, left: the old comment called the refresh safe, which was true of the first. My
   first fix called it wrong for the rest, which was true of the second.
+
+## A panel that outlived its answer, 22 December 2026
+
+- **Issue**: the source panel stayed open after the exchange it was opened from had been deleted, or
+  its question edited, and went on quoting the sentence of an answer that was gone. After an edit
+  the new answer's chip could even look pressed, because it cited the same passage.
+
+- **Fix**: an open citation remembers its question and its conversation, and closes with them. The
+  question, not the answer: an answer gets a new id once it is stored, while the question's is
+  minted in the browser and kept.
+
+- **Lesson**: **tie a view to the id that survives.** Keyed on the answer, the fix would have passed
+  every test with stored messages and failed for the answer just given.
+
+## Sentences about things that were not there, 22 December 2026
+
+- **Issue**: the source panel wrote its sentences for the usual case and showed them in every case.
+  A document that failed to load said that "the passage the answer quoted is below" with nothing
+  below it. A deleted one kept "The full text, as it was extracted" above "This document has been
+  deleted". A failed load could not be tried again without closing the panel.
+
+- **Fix**: each sentence appears only with what it describes, a failed load has a Try again button,
+  and the saved passage keeps its line breaks. The load state moved up to where the header can read
+  it, stored with the document and the attempt it belongs to, so a late answer cannot show under
+  another document.
+
+- **Lesson**: **a sentence in the interface is a claim, and needs the same condition as the thing it
+  describes.** Rendering the two apart is how they come to disagree.
+
+## Focus went back to a trigger that did not exist, 22 December 2026
+
+- **Issue**: closing the source panel left the keyboard on the page's body, and so did deleting a
+  document, whether it worked or not. The panel's comment said that Radix restores focus. It does,
+  to a `DialogTrigger`, and this panel has none. The Delete button was disabled while its request
+  ran, so the dialog could not give focus back to it. Nothing announced a delete that worked.
+
+- **Fix**: the panel notes what had focus when it was opened and returns there. The button is
+  `aria-disabled` instead, a row that goes hands its focus to the Documents heading, and a status
+  line says what was deleted. The review of the first version found that it moved focus for a reader
+  who had clicked into text meanwhile, since nothing has focus then either. It now asks before the
+  row goes as well as after.
+
+- **Lesson**: **a comment about what a library does is a claim to test.** This one was right about
+  the library and wrong about this component, and axe has no rule for where focus goes.
