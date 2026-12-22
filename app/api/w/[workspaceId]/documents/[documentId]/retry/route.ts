@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 
 import { authorizeWorkspace, isDenied } from "@/lib/documents/authorize";
+import { DOCUMENT_NOT_FOUND } from "@/lib/documents/not-found";
 import { countChunks, findDocumentInWorkspace } from "@/lib/documents/queries";
 import { canRetry } from "@/lib/rag/failure-reason";
 import { resumeEmbedding } from "@/lib/rag/ingest";
@@ -42,7 +43,7 @@ export async function POST(
 
   const document = await findDocumentInWorkspace(auth.workspaceId, documentId);
   if (!document) {
-    return NextResponse.json({ error: "Document not found." }, { status: 404 });
+    return NextResponse.json(DOCUMENT_NOT_FOUND, { status: 404 });
   }
 
   const retryable = canRetry({

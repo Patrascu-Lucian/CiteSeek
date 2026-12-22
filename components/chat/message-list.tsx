@@ -123,6 +123,7 @@ export function MessageList({
   messages,
   onSelectSource,
   selectedChunkId,
+  isGone = () => false,
   uploadHref,
   documents,
   canUpload,
@@ -142,6 +143,7 @@ export function MessageList({
   messages: readonly ChatUIMessage[];
   onSelectSource: (source: ChatSource, claim: string | null) => void;
   selectedChunkId: string | null;
+  isGone?: (documentId: string) => boolean;
   /** Omitted where the transcript is not stored, so there is nothing to delete. */
   onDeleteTurn?: (messageId: string) => void;
   /** Receives the reworded question. Everything below it goes with the old one. */
@@ -325,7 +327,12 @@ export function MessageList({
                 {copyable ? (
                   <CopyAnswer
                     text={messageText(message)}
-                    sources={messageSources(message)}
+                    // A copy must not quote what the reader has deleted.
+                    sources={messageSources(message).map((source) =>
+                      isGone(source.documentId)
+                        ? { ...source, quote: "" }
+                        : source,
+                    )}
                     question={messageText(messages[index - 1] ?? message)}
                   />
                 ) : null}

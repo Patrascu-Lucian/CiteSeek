@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatSource, ChatUIMessage } from "@/lib/ai/types";
+import { DOCUMENT_NOT_FOUND } from "@/lib/documents/not-found";
 import type { DocumentSummary } from "@/lib/documents/queries";
 
 import { ChatSection } from "./chat-section";
@@ -22,9 +23,12 @@ vi.mock("next/navigation", () => ({
  * to run in here. Its own behaviour is covered in `actions.integration.test.ts`. */
 vi.mock("@/lib/chats/actions", () => ({ createConversation: vi.fn() }));
 
+type TurnEnd = { isAbort: boolean; isError: boolean };
+const FINISHED: TurnEnd = { isAbort: false, isError: false };
+
 /** The stub keeps `onFinish` so a test can end a turn — the event this reacts to. */
 const chat = vi.hoisted(() => ({
-  onFinish: undefined as (() => void) | undefined,
+  onFinish: undefined as ((end: TurnEnd) => void) | undefined,
 }));
 
 vi.mock("@ai-sdk/react", async () => {
@@ -32,7 +36,7 @@ vi.mock("@ai-sdk/react", async () => {
 
   return {
     useChat: (options: {
-      onFinish?: () => void;
+      onFinish?: (end: TurnEnd) => void;
       messages?: readonly unknown[];
     }) => {
       chat.onFinish = options.onFinish;
@@ -158,7 +162,31 @@ describe("the conversation list after a turn", () => {
 
     expect(router.refresh).not.toHaveBeenCalled();
 
-    chat.onFinish?.();
+    chat.onFinish?.(FINISHED);
+
+    expect(router.refresh).toHaveBeenCalledOnce();
+  });
+
+  it.each(["isAbort", "isError"])(
+    "refetches after a turn that ended with %s once the reader leaves, not before",
+    (how) => {
+      const { unmount } = renderWorkspace({ documents: [doc(READY)] });
+
+      chat.onFinish?.({ ...FINISHED, [how]: true });
+      expect(router.refresh).not.toHaveBeenCalled();
+
+      unmount();
+      expect(router.refresh).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("refetches when leaving is what cut the turn short", () => {
+    const { unmount } = renderWorkspace({ documents: [doc(READY)] });
+    unmount();
+    expect(router.refresh).not.toHaveBeenCalled();
+
+    // `useChat` stops the stream as it unmounts, and reports it afterwards.
+    chat.onFinish?.({ ...FINISHED, isAbort: true });
 
     expect(router.refresh).toHaveBeenCalledOnce();
   });
@@ -166,9 +194,14 @@ describe("the conversation list after a turn", () => {
   it("does not refetch for a guest, who has no stored conversation", () => {
     // Guest turns are never written down, so a refetch would re-render the same
     // markup and spend a request saying nothing changed.
-    renderWorkspace({ documents: [doc(READY)], signedIn: false });
+    const { unmount } = renderWorkspace({
+      documents: [doc(READY)],
+      signedIn: false,
+    });
 
-    chat.onFinish?.();
+    chat.onFinish?.(FINISHED);
+    chat.onFinish?.({ ...FINISHED, isAbort: true });
+    unmount();
 
     expect(router.refresh).not.toHaveBeenCalled();
   });
@@ -456,18 +489,92 @@ describe("a delete or retry that fails", () => {
     ).toBeInTheDocument();
   });
 
-  it("says nothing when the document was already deleted elsewhere", async () => {
-    serverAnswers(refused(404, "Document not found."), []);
+  const done = () => Promise.resolve({ ok: true, status: 204 } as Response);
+
+  const notFound = () =>
+    Promise.resolve({
+      ok: false,
+      status: 404,
+      json: () => Promise.resolve(DOCUMENT_NOT_FOUND),
+    } as Response);
+
+  it.each([
+    ["it was already deleted", notFound, []],
+    ["it was already deleted and the list is refused", notFound, "refused"],
+    ["it is deleted but the list is refused", done, "refused"],
+    ["it is deleted but the reply is lost", unreachable, []],
+    ["it is deleted but the server then fails", refused(500, "Down."), []],
+  ] satisfies [string, () => Promise<Response>, [] | "refused"][])(
+    "takes the document away when %s",
+    async (_when, action, listed) => {
+      serverAnswers(action, listed);
+      renderWorkspace({ documents: [doc(READY)] });
+
+      await deleteHandbook();
+
+      expect(
+        await screen.findByText("Nothing to search yet."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("handbook.pdf")).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
+  it("claims neither outcome when the list cannot settle it, in one message", async () => {
+    serverAnswers(unreachable, "refused");
     renderWorkspace({ documents: [doc(READY)] });
 
     await deleteHandbook();
 
+    const notice = (
+      await screen.findByText("That document may still be here")
+    ).closest('[role="alert"]');
+    expect(notice).toHaveTextContent(
+      "Could not reach the server. Reload the page to check.",
+    );
+    expect(screen.getByText("handbook.pdf")).toBeInTheDocument();
+    expect(screen.queryByText(/status updates paused/i)).toBeNull();
+  });
+
+  it("takes away a document that a retry finds already deleted", async () => {
+    serverAnswers(notFound, []);
+    renderWorkspace({ documents: [failed] });
+
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+
     await waitFor(() => {
       expect(screen.queryByText("handbook.pdf")).not.toBeInTheDocument();
     });
-    expect(
-      screen.queryByText("That document is still here"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the newer of two lists when the older one arrives last", async () => {
+    const lists: ((documents: DocumentSummary[]) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            lists.push((documents) => resolve(Response.json({ documents })));
+          }),
+      ),
+    );
+    const processing = doc();
+    const uploaded = doc({ ...READY, id: "doc-2", filename: "second.md" });
+    renderWorkspace({ documents: [processing] });
+
+    await act(() => vi.advanceTimersByTimeAsync(4_000));
+    await act(async () => {
+      lists[1]!([doc(READY), uploaded]);
+      await Promise.resolve();
+    });
+    await screen.findByText("second.md");
+    await act(async () => {
+      lists[0]!([processing]);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(screen.getByText("second.md")).toBeInTheDocument();
   });
 
   it("says what to do when a delete was refused because the session ended", async () => {
@@ -520,6 +627,67 @@ describe("a delete or retry that fails", () => {
         "Could not reach the server, so nothing was retried.",
       ),
     ).toBeInTheDocument();
+  });
+
+  // Or Back restores the layout as it was before the change (ADR 041).
+  describe.each([
+    ["a delete", deleteHandbook],
+    [
+      "a retry",
+      () => userEvent.click(screen.getByRole("button", { name: "Retry" })),
+    ],
+    [
+      "an upload",
+      () =>
+        userEvent.upload(
+          document.querySelector<HTMLInputElement>('input[type="file"]')!,
+          new File(["Grounded."], "notes.md", { type: "text/markdown" }),
+        ),
+    ],
+  ])("the layout after %s", (_what, act) => {
+    it("is re-rendered when the reader leaves, and not before", async () => {
+      serverAnswers(done, []);
+      const { unmount } = renderWorkspace({ documents: [failed] });
+      await act();
+      await waitFor(() => {
+        expect(screen.queryByText("handbook.pdf")).not.toBeInTheDocument();
+      });
+      expect(router.refresh).not.toHaveBeenCalled();
+
+      unmount();
+
+      expect(router.refresh).toHaveBeenCalledOnce();
+    });
+
+    it("is left alone when it failed", async () => {
+      serverAnswers(refused(500, "Down."), [failed]);
+      const { unmount } = renderWorkspace({ documents: [failed] });
+      await act();
+      await screen.findByText("Down.");
+
+      unmount();
+
+      expect(router.refresh).not.toHaveBeenCalled();
+    });
+  });
+
+  it("re-renders the layout for a delete confirmed after the reader has left", async () => {
+    let confirm!: () => void;
+    serverAnswers(
+      () =>
+        new Promise((resolve) => {
+          confirm = () => void done().then(resolve);
+        }),
+      [],
+    );
+    const { unmount } = renderWorkspace({ documents: [doc(READY)] });
+    await deleteHandbook();
+    unmount();
+    expect(router.refresh).not.toHaveBeenCalled();
+
+    confirm();
+
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
   });
 
   it("keeps the message through a poll, and drops it with its document", async () => {
@@ -601,39 +769,52 @@ describe("an open source whose document is deleted", () => {
       json: () => Promise.resolve(body),
     } as Response);
 
-  /** A document still held answers with its text, and a deleted one with the
-   * route's 404. */
   function serverHolding(documents: DocumentSummary[]) {
-    let held = documents;
+    const server = {
+      held: documents,
+      signedOut: false,
+      remove(id?: string): Promise<Response> {
+        server.held = server.held.filter((document) => document.id !== id);
+        return answer(200, {});
+      },
+    };
 
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string, init?: RequestInit) => {
         const id = url.split("/").pop();
-        if (init?.method === "DELETE") {
-          held = held.filter((document) => document.id !== id);
-          return answer(200, {});
+        if (server.signedOut) {
+          return answer(404, { error: "Workspace not found." });
         }
+        if (init?.method === "DELETE") return server.remove(id);
         if (url === "/api/w/w1/documents") {
-          return answer(200, { documents: held });
+          return answer(200, { documents: server.held });
         }
-        return held.some((document) => document.id === id)
+        return server.held.some((document) => document.id === id)
           ? answer(200, { document: { contentText: TEXT } })
-          : answer(404, { error: "Document not found." });
+          : answer(404, DOCUMENT_NOT_FOUND);
       }),
     );
+
+    return server;
   }
 
-  async function openCitation() {
-    await userEvent.click(
-      await screen.findByRole("button", {
-        name: "Citation 1: handbook.pdf, page 3",
-      }),
-    );
+  function renderCited(documents: DocumentSummary[]) {
+    renderWorkspace({
+      documents,
+      activeChatId: "chat-1",
+      initialMessages: cited,
+    });
+  }
+
+  async function open(name: string) {
+    await userEvent.click(await screen.findByRole("button", { name }));
     const panel = await screen.findByRole("dialog");
     await within(panel).findByText(/Travel policy\./);
     return panel;
   }
+
+  const openCitation = () => open("Citation 1: handbook.pdf, page 3");
 
   async function deleteDocument(filename: string) {
     await userEvent.click(
@@ -646,14 +827,13 @@ describe("an open source whose document is deleted", () => {
     );
   }
 
-  it("says so once the delete succeeds, as a reload would", async () => {
+  it.each([
+    ["a citation", openCitation],
+    ["the document itself", () => open("handbook.pdf")],
+  ])("says so once the delete succeeds, for %s", async (_what, openIt) => {
     serverHolding([doc(READY)]);
-    renderWorkspace({
-      documents: [doc(READY)],
-      activeChatId: "chat-1",
-      initialMessages: cited,
-    });
-    const panel = await openCitation();
+    renderCited([doc(READY)]);
+    const panel = await openIt();
 
     await deleteDocument("handbook.pdf");
 
@@ -662,13 +842,68 @@ describe("an open source whose document is deleted", () => {
     ).toBeInTheDocument();
   });
 
+  it("says so when the document is deleted in another tab", async () => {
+    const processing = { ...rota, status: "processing" as const };
+    const server = serverHolding([doc(READY), processing]);
+    renderCited([doc(READY), processing]);
+    const panel = await openCitation();
+
+    server.held = [processing];
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+
+    expect(
+      await within(panel).findByText("This document has been deleted."),
+    ).toBeInTheDocument();
+  });
+
+  it("tells the list when it is the first to hear of a delete", async () => {
+    const server = serverHolding([doc(READY), rota]);
+    renderCited([doc(READY), rota]);
+    server.held = [rota];
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "handbook.pdf" }),
+    );
+
+    await screen.findByText("This document has been deleted.");
+    expect(
+      screen.queryByRole("button", { name: "Delete handbook.pdf" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("is not quoted by a copied answer once it is deleted", async () => {
+    // `setup` is what gives jsdom a clipboard.
+    const user = userEvent.setup();
+    serverHolding([doc(READY)]);
+    renderCited([doc(READY)]);
+    const copy = async () => {
+      await user.click(
+        await screen.findByRole("button", { name: /^Copy the answer/ }),
+      );
+      return navigator.clipboard.readText();
+    };
+    expect(await copy()).toContain(SOURCE.quote);
+
+    await deleteDocument("handbook.pdf");
+    await screen.findByText("No documents yet");
+    // Its button says "Copied" for a while.
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+
+    expect(await copy()).toMatch(/\[1\] handbook\.pdf, page 3$/);
+  });
+
+  it("opens a document uploaded in another tab, which this page never listed", async () => {
+    serverHolding([doc(READY), rota]);
+    renderCited([rota]);
+
+    const panel = await openCitation();
+
+    expect(within(panel).getByText(/Travel policy\./)).toBeInTheDocument();
+  });
+
   it("stays as it was when another document is deleted", async () => {
     serverHolding([doc(READY), rota]);
-    renderWorkspace({
-      documents: [doc(READY), rota],
-      activeChatId: "chat-1",
-      initialMessages: cited,
-    });
+    renderCited([doc(READY), rota]);
     const panel = await openCitation();
 
     await deleteDocument("rota.pdf");
@@ -681,23 +916,19 @@ describe("an open source whose document is deleted", () => {
     expect(within(panel).getByText(/Travel policy\./)).toBeInTheDocument();
   });
 
-  it("stays as it was when the delete cannot be confirmed", async () => {
-    // A session that ended makes every route answer 404, the delete included.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string, init?: RequestInit) =>
-        init === undefined && url.endsWith("/doc-1")
-          ? answer(200, { document: { contentText: TEXT } })
-          : answer(404, { error: "Workspace not found." }),
-      ),
-    );
-    renderWorkspace({
-      documents: [doc(READY)],
-      activeChatId: "chat-1",
-      initialMessages: cited,
-    });
+  it.each([
+    ["the session has ended", { signedOut: true }],
+    ["the server refuses", { remove: () => answer(500, { error: "Down." }) }],
+    [
+      "the server cannot be reached",
+      { remove: () => Promise.reject(new TypeError("Failed to fetch")) },
+    ],
+  ])("stays as it was when %s", async (_why, change) => {
+    const server = serverHolding([doc(READY)]);
+    renderCited([doc(READY)]);
     const panel = await openCitation();
 
+    Object.assign(server, change);
     await deleteDocument("handbook.pdf");
 
     expect(

@@ -13,6 +13,8 @@ export type WorkspaceShellValue = {
   /** One panel, two openers: a citation here, a document in the list. */
   openSource: (source: ChatSource, claim: string | null) => void;
   openChunkId: string | null;
+  /** The answers on screen still hold the passages of a deleted document. */
+  isGone: (documentId: string) => boolean;
 };
 
 const WorkspaceShellContext = createContext<WorkspaceShellValue | null>(null);

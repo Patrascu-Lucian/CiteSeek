@@ -7,6 +7,7 @@ import { ChatPanel } from "@/components/chat/chat-panel";
 import type { ChatUIMessage } from "@/lib/ai/types";
 import type { CapCopy } from "@/lib/limits/caps";
 
+import { useRefreshOnLeaving } from "./use-refresh-on-leaving";
 import { useWorkspaceShell } from "./workspace-shell-context";
 
 /** The only per-route part of the workspace, which is what lets the shell above
@@ -29,11 +30,12 @@ export function ChatSection({
   messageCap: CapCopy | null;
 }) {
   const router = useRouter();
-  const { hasReadyDocuments, readyFilenames, openSource, openChunkId } =
+  const { hasReadyDocuments, readyFilenames, openSource, openChunkId, isGone } =
     useWorkspaceShell();
 
   // Reaches the layout too, which is what keeps the conversation list current.
   const refreshFromServer = useCallback(() => router.refresh(), [router]);
+  const refreshOnLeaving = useRefreshOnLeaving();
 
   return (
     <section aria-labelledby="chat-heading" className="mt-12 space-y-4">
@@ -52,6 +54,7 @@ export function ChatSection({
         isDemo={isDemo}
         onOpenSource={openSource}
         openChunkId={openChunkId}
+        isGone={isGone}
         initialMessages={initialMessages}
         messageCap={messageCap}
         canUpload={canWrite}
@@ -59,6 +62,7 @@ export function ChatSection({
         documents={readyFilenames}
         // A guest's turns are never written down, so nothing goes stale.
         onTurnComplete={signedIn ? refreshFromServer : undefined}
+        onTurnCutShort={signedIn ? refreshOnLeaving : undefined}
       />
     </section>
   );

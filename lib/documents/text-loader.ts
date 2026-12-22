@@ -1,10 +1,12 @@
 import type { LoadDocumentText } from "@/components/chat/source-panel";
 
+import { isDocumentNotFound } from "./not-found";
+
 /**
  * The workspace loader, extracted from `SourcePanel` when local mode needed a
- * second one. A 404 is a deleted document rather than a failure — the panel
- * says so instead of showing an error, because a citation outliving its source
- * is expected, not broken.
+ * second one. The route's own 404 is a deleted document rather than a failure —
+ * the panel says so instead of showing an error, because a citation outliving
+ * its source is expected, not broken.
  */
 export function workspaceDocumentText(workspaceId: string): LoadDocumentText {
   return async (documentId) => {
@@ -12,8 +14,11 @@ export function workspaceDocumentText(workspaceId: string): LoadDocumentText {
       `/api/w/${workspaceId}/documents/${documentId}`,
     );
 
-    if (response.status === 404) {
+    if (await isDocumentNotFound(response)) {
       return { status: "unavailable", reason: "deleted" };
+    }
+    if (response.status === 404) {
+      return { status: "unavailable", reason: "denied" };
     }
     if (!response.ok) return { status: "error" };
 
