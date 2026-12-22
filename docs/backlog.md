@@ -4317,3 +4317,45 @@ than two cells is chosen.
 
 ↳ **Kept, 6 December 2026: ADR 065's status reads "decided"**, as ADR 061's does for a candidate a
 measured run declined; 063 and 064 say "accepted" for decisions no run decided.
+
+## What the 1.16.6 reviews parked, 22 December 2026
+
+The reviews of 1.16.6 found these beside what it fixes. All are older than the release.
+
+**A workspace's first answer takes with it whatever was typed meanwhile.** The first question is
+asked before any conversation exists. When its answer ends, the page refreshes and opens the new
+conversation in a new panel, so a draft, or a second question still being answered, goes with the
+old one. Every new reader can meet it. The panel would have to stay when the conversation that
+arrives is the one it started.
+
+**Two controls lose the keyboard's place.** Closing the phone's menu leaves focus on the page's
+body, because Radix gives it back only to its own trigger and the Menu button is not one. Retrying
+a failed document does too: the button is disabled while the request runs, then goes away.
+
+**Deleting an exchange or a conversation does the same.** 1.16.6 gave a deleted document somewhere
+to go; these two still have nowhere.
+
+**A refused question whose save fails is logged with its text.** That save runs in the route itself,
+and Next prints the failed insert with its parameters, while the privacy page says that message
+bodies are never written to logs. 1.16.6 removed the usual cause, two turns saved at once. Deleting
+the conversation while the question is on its way still does it.
+
+**An answer that cannot be saved disappears without a trace.** The AI SDK swallows an error thrown
+in the route's `onFinish`: the reader sees a finished answer that is gone after a reload, and the
+log says nothing. Deleting a conversation while its answer streams does it. Log the failure, with
+ids and never the text.
+
+**An edit reaches what was asked after it.** If a newer question is stored before the edit is
+confirmed, the server deletes it with the rest, and the page shows it until a reload. Editing an
+earlier question while a later answer streams leaves that answer without its question.
+
+**Back pressed while a delete is still on its way lists the document** until the workspace is opened
+again.
+
+**"New conversation" closes the source panel.** Its action redirects, which rebuilds the shell. ADR
+041 says that the panel stays open across a change of conversation, and that holds only for links.
+
+**Deleting an account fails if a conversation is created in another tab at that moment.** One locks
+the workspace and then the user, the other the reverse, and Postgres ends the delete. The route
+signs the reader out first, so they are signed out of an account that is still there. An upload does
+not do it.
