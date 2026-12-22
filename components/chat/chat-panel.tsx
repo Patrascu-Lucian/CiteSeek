@@ -14,6 +14,9 @@ import { Composer } from "./composer";
 import { MessageList, warmAnswer } from "./message-list";
 import type { OpenCitation } from "./source-panel";
 
+const RELOAD_TO_CHECK =
+  "Reload the page to check. If you signed out in another tab, sign in again.";
+
 /**
  * Owns the conversation. One owner of state, presentational children, no prop
  * copied into state. The draft question is deliberately *not* here — holding it
@@ -84,6 +87,13 @@ export function ChatPanel({
    * is on this page already, which is how local mode uses it. */
   uploadHref?: string | null;
 }) {
+  /** Rows a pending delete or edit has taken off the page. They stay in
+   * `messages`, so when it fails they are back in their places, whatever was
+   * asked since. */
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+
   // Memoized, or every render allocates a transport and `useChat` is handed a
   // new object each time.
   const routeTransport = useMemo(
@@ -95,10 +105,15 @@ export function ChatPanel({
         // in a different transcript. `body` replaces rather than merges, so
         // `messages` has to be named here too.
         prepareSendMessagesRequest: ({ messages, body }) => ({
-          body: { ...body, messages, chatId },
+          body: {
+            ...body,
+            // The model is not told again what the reader has just deleted.
+            messages: messages.filter(({ id }) => !hiddenIds.has(id)),
+            chatId,
+          },
         }),
       }),
-    [workspaceId, chatId],
+    [workspaceId, chatId, hiddenIds],
   );
 
   const {
@@ -129,6 +144,11 @@ export function ChatPanel({
   const [deleteError, setDeleteError] = useState<CapCopy | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
+  const shown = useMemo(
+    () => messages.filter(({ id }) => !hiddenIds.has(id)),
+    [messages, hiddenIds],
+  );
+
   // `Answer` carries 428 KB, kept out of the initial bundle. Warming on *submit*
   // was too late: the chunk arrived 449ms into a 962ms first answer, against
   // 46ms for later ones — it was not overlapping the wait, it was the wait.
@@ -155,23 +175,39 @@ export function ChatPanel({
     });
   }
 
+  function hide(ids: readonly string[]) {
+    setHiddenIds((hidden) => new Set([...hidden, ...ids]));
+  }
+
+  function unhide(ids: readonly string[]) {
+    setHiddenIds(
+      (hidden) => new Set([...hidden].filter((id) => !ids.includes(id))),
+    );
+  }
+
+  function drop(ids: readonly string[]) {
+    setMessages((current) => current.filter(({ id }) => !ids.includes(id)));
+  }
+
   // Truncate, then ask through the ordinary route, metered like any other
   // question (ADR 043).
   async function editQuestion(messageId: string, question: string) {
     if (!chatId) return;
 
-    const before = messages;
-    const from = before.findIndex((message) => message.id === messageId);
+    const from = messages.findIndex((message) => message.id === messageId);
     if (from < 0) return;
+    const ids = messages.slice(from).map(({ id }) => id);
 
+    // Before the answer: if the edit fails, a form that comes back would take the
+    // keyboard from whatever is being typed.
+    setEditingId(null);
     setDeletingId(messageId);
-    setMessages(before.slice(0, from));
+    hide(ids);
 
     try {
       const { cleared } = await clearFromTurn(workspaceId, chatId, messageId);
 
       if (!cleared) {
-        setMessages(before);
         setDeleteError({
           title: "That question is unchanged",
           detail: "It may already be gone. Reload to see the conversation.",
@@ -179,17 +215,17 @@ export function ChatPanel({
         return;
       }
 
+      drop(ids);
       setDeleteError(null);
-      setEditingId(null);
-      onTurnsRemoved?.(before.slice(from).map(({ id }) => id));
+      onTurnsRemoved?.(ids);
       ask(question);
     } catch {
-      setMessages(before);
       setDeleteError({
-        title: "That question is unchanged",
-        detail: "Could not reach the server, so nothing was changed.",
+        title: "That question may be unchanged",
+        detail: RELOAD_TO_CHECK,
       });
     } finally {
+      unhide(ids);
       setDeletingId(null);
     }
   }
@@ -202,18 +238,19 @@ export function ChatPanel({
   async function deleteTurn(messageId: string) {
     if (!chatId) return;
 
-    const before = messages;
-    const from = before.findIndex((message) => message.id === messageId);
+    const from = messages.findIndex((message) => message.id === messageId);
     if (from < 0) return;
 
     // Up to the next question, matching what the server deletes.
-    const next = before.findIndex(
+    const next = messages.findIndex(
       (message, index) => index > from && message.role === "user",
     );
-    const until = next < 0 ? before.length : next;
+    const ids = messages
+      .slice(from, next < 0 ? undefined : next)
+      .map(({ id }) => id);
 
     setDeletingId(messageId);
-    setMessages([...before.slice(0, from), ...before.slice(until)]);
+    hide(ids);
 
     try {
       const { deleted } = await deleteConversationTurn(
@@ -223,7 +260,6 @@ export function ChatPanel({
       );
 
       if (!deleted) {
-        setMessages(before);
         setDeleteError({
           title: "That exchange is still here",
           detail: "It may already be gone. Reload to see the conversation.",
@@ -231,23 +267,24 @@ export function ChatPanel({
         return;
       }
 
+      drop(ids);
       setDeleteError(null);
       onTurnsRemoved?.([messageId]);
       onTurnComplete?.();
     } catch {
-      setMessages(before);
       setDeleteError({
-        title: "That exchange is still here",
-        detail: "Could not reach the server, so nothing was deleted.",
+        title: "That exchange may still be here",
+        detail: RELOAD_TO_CHECK,
       });
     } finally {
+      unhide(ids);
       setDeletingId(null);
     }
   }
 
   // Every question here would retrieve nothing and get the same refusal, which
   // reads as broken rather than empty.
-  if (!hasReadyDocuments && messages.length === 0) {
+  if (!hasReadyDocuments && shown.length === 0) {
     return (
       <div className="border-border text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm sm:p-6">
         <p>Nothing to search yet.</p>
@@ -285,7 +322,7 @@ export function ChatPanel({
 
       <div className="border-border min-h-64 rounded-lg border p-(--card-spacing)">
         <MessageList
-          messages={messages}
+          messages={shown}
           onSelectSource={onOpenSource}
           selectedChunkId={openChunkId}
           isGone={isGone}

@@ -159,7 +159,10 @@ describe("deleting an exchange", () => {
     await confirmDelete(/^Delete the exchange starting “How much leave/);
 
     expect(await screen.findByText("How much leave?")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(/nothing was deleted/i);
+    // The reply can be lost after the exchange was deleted, so it claims neither.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "That exchange may still be here",
+    );
   });
 
   it("keeps the reader on the page when they change their mind", async () => {
