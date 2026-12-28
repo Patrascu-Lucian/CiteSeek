@@ -1,4 +1,15 @@
-import { and, asc, count, desc, eq, gt, gte, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  lt,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { isUuid } from "@/lib/db/uuid";
@@ -6,6 +17,7 @@ import {
   type MessageCitation,
   type RefusalReason,
   chats,
+  documents,
   messages,
   workspaces,
 } from "@/lib/db/schema";
@@ -370,7 +382,9 @@ async function removeFromTurn(
           eq(chats.userId, userId),
         ),
       )
-      .limit(1);
+      .limit(1)
+      // Every writer of a conversation's messages locks it first (ADR 068).
+      .for("no key update", { of: chats });
 
     if (!turn) return 0;
 
@@ -465,47 +479,77 @@ export async function appendMessages(
 
   if (!owned) return 0;
 
-  // Ordering cannot use `createdAt`: it is the transaction timestamp, so both
-  // rows of a turn share it and the tiebreak falls to a random UUID.
-  const [last] = await db
-    .select({ position: messages.position })
-    .from(messages)
-    .where(eq(messages.chatId, chatId))
-    .orderBy(desc(messages.position))
-    .limit(1);
+  const cited = rows.flatMap((row) =>
+    (row.citations ?? []).map((citation) => citation.documentId),
+  );
 
-  const nextPosition = (last?.position ?? -1) + 1;
+  const insert = (withClientIds: boolean) =>
+    db.transaction(async (tx) => {
+      // Held until the answer is stored, so a delete of one of them waits and
+      // then clears it (ADR 068).
+      const held = await tx
+        .select({ id: documents.id })
+        .from(documents)
+        .where(
+          and(
+            eq(documents.workspaceId, workspaceId),
+            inArray(documents.id, cited),
+          ),
+        )
+        .orderBy(documents.id)
+        .for("key share");
+      const present = new Set(held.map(({ id }) => id));
 
-  const values = (withClientIds: boolean) =>
-    rows.map((row, index) => ({
-      chatId,
-      // Anything else falls through to `defaultRandom()`, so a client that
-      // sends nothing — or sends garbage — still gets a row.
-      ...(withClientIds && row.id && isUuid(row.id) ? { id: row.id } : {}),
-      position: nextPosition + index,
-      role: row.role,
-      content: row.content,
-      citations: row.citations ?? [],
-      refusalReason: row.refusalReason ?? null,
-      rewrittenQuestion: row.rewrittenQuestion ?? null,
-    }));
+      // Before the position is read, or two turns saved at once take the same one,
+      // and the second loses its id or is lost.
+      await tx
+        .select({ id: chats.id })
+        .from(chats)
+        .where(eq(chats.id, chatId))
+        .for("no key update");
+
+      const [last] = await tx
+        .select({ position: messages.position })
+        .from(messages)
+        .where(eq(messages.chatId, chatId))
+        .orderBy(desc(messages.position))
+        .limit(1);
+      const nextPosition = (last?.position ?? -1) + 1;
+
+      return tx
+        .insert(messages)
+        .values(
+          rows.map((row, index) => ({
+            chatId,
+            // Anything else falls through to `defaultRandom()`, so a client that
+            // sends nothing — or sends garbage — still gets a row.
+            ...(withClientIds && row.id && isUuid(row.id)
+              ? { id: row.id }
+              : {}),
+            position: nextPosition + index,
+            role: row.role,
+            content: row.content,
+            citations: (row.citations ?? []).map((citation) =>
+              present.has(citation.documentId)
+                ? citation
+                : { ...citation, quote: "" },
+            ),
+            refusalReason: row.refusalReason ?? null,
+            rewrittenQuestion: row.rewrittenQuestion ?? null,
+          })),
+        )
+        .returning({ id: messages.id });
+    });
 
   // Regenerate re-sends the turn with the id it already stored, and Stop still
   // persists — so a repeat is ordinary use, not an attack. Losing the client id
   // costs this turn its name; losing the turn would cost the reader an answer
   // they watched arrive.
-  const inserted = await db
-    .insert(messages)
-    .values(values(true))
-    .returning({ id: messages.id })
-    .catch((error: unknown) => {
-      if (!isUniqueViolation(error)) throw error;
+  const inserted = await insert(true).catch((error: unknown) => {
+    if (!isUniqueViolation(error)) throw error;
 
-      return db
-        .insert(messages)
-        .values(values(false))
-        .returning({ id: messages.id });
-    });
+    return insert(false);
+  });
 
   // A chat with no title yet takes it from the first question asked in it.
   const firstQuestion = rows.find((row) => row.role === "user")?.content;

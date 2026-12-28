@@ -29,7 +29,7 @@ export default function PrivacyPage() {
     <main id="main" className={pageShell("2xl", "flex-1")}>
       <h1 className="text-3xl font-semibold tracking-tight">Privacy Policy</h1>
       <p className="text-muted-foreground mt-2 text-sm">
-        Last updated 13 November 2026. This describes what the application
+        Last updated 22 December 2026. This describes what the application
         actually does. If the two ever disagree, the application is what gets
         fixed — this page is a promise, not a disclaimer.
       </p>
@@ -74,9 +74,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Extracted text</strong> — when you upload a document, it is
-            parsed and the text is stored. The uploaded file itself is discarded
-            once parsing finishes and is never written to disk or object
-            storage.
+            parsed, and the text is stored with the file&rsquo;s name. The
+            uploaded file itself is discarded once parsing finishes and is never
+            written to disk or object storage.
           </li>
           <li>
             <strong>Passages and embeddings</strong> — the text split into
@@ -85,7 +85,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Conversations</strong> — your questions, the answers, and
-            which passages each answer cited.
+            the passages found for each answer, with the file and page each came
+            from.
           </li>
           <li>
             <strong>Sign-in links</strong> — asking for one stores your address,
@@ -257,13 +258,17 @@ export default function PrivacyPage() {
       <Section title="Deleting your data">
         <p>
           Deleting a document removes its text, its passages and their
-          embeddings. Deleting your account removes the account, its workspaces,
-          every document in them, every conversation, every usage record
-          belonging to it, and any unused sign-in link for its address — in one
-          operation, with no soft-delete and no undo. The one record it cannot
-          reach is the count of sign-in links requested, which is kept against a
-          hash of the network address rather than an account, and is deleted on
-          the same 30-day schedule regardless. You can do it yourself from the{" "}
+          embeddings, and clears its passages from the answers that used them.
+          The answers themselves stay, with the name of the file, the pages they
+          cite and any of its words they repeat, until you delete the exchange
+          or the conversation. Deleting your account removes the account, its
+          workspaces, every document in them, every conversation, every usage
+          record belonging to it, and any unused sign-in link for its address —
+          in one operation, with no soft-delete and no undo. The one record it
+          cannot reach is the count of sign-in links requested, which is kept
+          against a hash of the network address rather than an account, and is
+          deleted on the same 30-day schedule regardless. You can do it yourself
+          from the{" "}
           <Link href="/account" className="underline">
             account page
           </Link>

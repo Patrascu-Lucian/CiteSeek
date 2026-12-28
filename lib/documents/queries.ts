@@ -4,6 +4,7 @@ import {
   count,
   desc,
   eq,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -19,8 +20,10 @@ import {
   type DocumentPageSpan,
   type DocumentStatus,
   type EmbeddingModelId,
+  chats,
   chunks,
   documents,
+  messages,
   workspaces,
 } from "@/lib/db/schema";
 import { canRetry, readFailureReason } from "@/lib/rag/failure-reason";
@@ -274,16 +277,58 @@ export async function deleteDocumentInWorkspace(
 ): Promise<boolean> {
   if (!isUuid(documentId)) return false;
 
-  const deleted = await db
-    .delete(documents)
-    .where(
-      and(eq(documents.id, documentId), eq(documents.workspaceId, workspaceId)),
-    )
-    .returning({ id: documents.id });
+  return db.transaction(async (tx) => {
+    // Chunks go with it via ON DELETE CASCADE. Deletion has to be real: the
+    // embeddings are gone too, not merely unreferenced.
+    const [deleted] = await tx
+      .delete(documents)
+      .where(
+        and(
+          eq(documents.id, documentId),
+          eq(documents.workspaceId, workspaceId),
+        ),
+      )
+      .returning({ id: documents.id });
 
-  // Chunks go with it via ON DELETE CASCADE. Deletion has to be real: the
-  // embeddings are gone too, not merely unreferenced.
-  return deleted.length > 0;
+    if (!deleted) return false;
+
+    // In id order, or two deletes at once deadlock on the answers that used both
+    // documents (ADR 068).
+    await tx
+      .select({ id: chats.id })
+      .from(chats)
+      .where(eq(chats.workspaceId, workspaceId))
+      .orderBy(chats.id)
+      .for("no key update");
+
+    // The copies in saved answers, which no cascade reaches. Its own statement:
+    // one CTE with the delete would miss an answer the delete waited for
+    // (ADR 068).
+    await tx
+      .update(messages)
+      .set({
+        citations: sql`(
+          select jsonb_agg(
+            case when cited ->> 'documentId' = ${deleted.id}
+              then jsonb_set(cited, '{quote}', '""')
+              else cited
+            end order by marker
+          )
+          from jsonb_array_elements(${messages.citations})
+            with ordinality as _(cited, marker)
+        )`,
+      })
+      .from(chats)
+      .where(
+        and(
+          eq(messages.chatId, chats.id),
+          eq(chats.workspaceId, workspaceId),
+          sql`${messages.citations} @> ${JSON.stringify([{ documentId: deleted.id }])}::jsonb`,
+        ),
+      );
+
+    return true;
+  });
 }
 
 export type NewChunkInput = {
@@ -430,7 +475,10 @@ export async function countChunks(workspaceId: string, documentId: string) {
 
 /** `after()` runs inside the invocation, so a timeout leaves a document in
  * `processing` forever. Called from the list endpoint — looking at a stuck
- * document unsticks it. Global rather than scoped: it reads nothing back. */
+ * document unsticks it. Global rather than scoped: it reads nothing back.
+ *
+ * Skips a document another writer holds. Waiting for it with others already
+ * locked deadlocked with an account's delete (ADR 068). */
 export async function failStaleProcessing(): Promise<number> {
   // The cutoff is computed by Postgres too. Deriving it from `Date.now()` would
   // compare the app's clock against timestamps written by the database's, and
@@ -445,12 +493,21 @@ export async function failStaleProcessing(): Promise<number> {
       updatedAt: sql`now()`,
     })
     .where(
-      and(
-        eq(documents.status, "processing"),
-        lt(
-          documents.updatedAt,
-          sql`now() - make_interval(mins => ${STALE_PROCESSING_MINUTES})`,
-        ),
+      inArray(
+        documents.id,
+        db
+          .select({ id: documents.id })
+          .from(documents)
+          .where(
+            and(
+              eq(documents.status, "processing"),
+              lt(
+                documents.updatedAt,
+                sql`now() - make_interval(mins => ${STALE_PROCESSING_MINUTES})`,
+              ),
+            ),
+          )
+          .for("no key update", { skipLocked: true }),
       ),
     )
     .returning({ id: documents.id });

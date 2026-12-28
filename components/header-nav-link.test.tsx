@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +7,16 @@ import { HeaderNavLink, currentHref } from "./header-nav-link";
 const path = vi.hoisted(() => ({ value: "/" }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => path.value }));
+
+// The real one never puts `prefetch` in the DOM, so nothing here could read it.
+vi.mock("next/link", () => ({
+  default: ({
+    prefetch,
+    ...anchor
+  }: ComponentProps<"a"> & { prefetch?: boolean }) => (
+    <a data-prefetch={String(prefetch)} {...anchor} />
+  ),
+}));
 
 beforeEach(() => {
   path.value = "/";
@@ -64,6 +75,22 @@ describe("HeaderNavLink", () => {
 
     expect(link(/home/i)).not.toHaveAttribute("aria-current");
   });
+
+  it.each([
+    ["/w", "false"],
+    ["/w/mine-id", "undefined"],
+  ])(
+    "links to %s with prefetch %s, as GET /w creates a workspace",
+    (href, prefetch) => {
+      render(
+        <HeaderNavLink href={href} items={[{ href }]}>
+          Workspace
+        </HeaderNavLink>,
+      );
+
+      expect(link(/workspace/i)).toHaveAttribute("data-prefetch", prefetch);
+    },
+  );
 
   describe("a link pointing at one specific workspace", () => {
     /**

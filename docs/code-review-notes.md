@@ -5058,9 +5058,9 @@ four, failing on the code-point version.
 ## A panel that outlived its document, 18 December 2026
 
 - **Issue**: deleting a document while its citation was open left the panel showing its text, and
-  clicking the citation again changed nothing until a reload. `remove()` in the workspace shell
+  clicking the citation again changed nothing until the panel was closed. `remove()` in the shell
   refreshed the document list and never told the panel, and the panel's body is keyed by document,
-  so the same document never fetched again. The server was right all along: after a reload the
+  so the same document never fetched again. The server was right all along: opened again, the
   panel said the document was deleted. I found it in my live check of 1.16.4, deleting the PDF I had
   uploaded to try unpdf 3.1.0.
 
@@ -5072,3 +5072,228 @@ four, failing on the code-point version.
 - **Lesson**: **a view that keeps what it loaded has to hear about every delete, not only the list
   that shows it.** The panel was right about any document it had not loaded yet, which is why no
   test noticed: none deleted a document while its text was on screen.
+
+## A deletion that kept its own copies, 22 December 2026
+
+- **Issue**: the privacy page says that deleting a document removes its text, its passages and their
+  embeddings. Every answer is saved with the text of each passage retrieved for it, and no cascade
+  reaches those copies. One question about a document of eight passages, answered with a single
+  citation, left all eight in the conversation after the delete. Found by the review of 1.16.5's
+  panel fix, which asked what else still held a deleted document.
+
+- **Fix**: ADR 068. Deleting a document empties its passages in saved answers, in the same
+  transaction, and an answer saved after the delete looks again before it stores any. The first
+  version deadlocked when three documents were deleted at once, so every writer now locks documents,
+  conversations and messages in one order. The check that fails stuck uploads follows no order, and
+  skips a document that is held.
+
+- **Lesson**: **a snapshot is a second copy, and a deletion has to know about it.** The cascade
+  tests proved that everything keyed to the document went. The copies were inside a JSON column,
+  keyed to nothing, and the comment on that column called them a feature.
+
+## One status code for two facts, 22 December 2026
+
+- **Issue**: the document routes answer 404 for a document that is gone, and `authorizeWorkspace`
+  answers 404 for a reader who may not see the workspace, so as not to say that it exists. The
+  source panel read both as a delete. A reader whose session had ended was told that a document
+  still in the database had been deleted.
+
+- **Fix**: the routes' own 404 carries a reason code, and only that one means deleted. Any other
+  says that the document can't be opened right now, and what to do. Two integration tests per route,
+  one signed in and one signed out.
+
+- **Lesson**: **when two causes share a status code, the body has to tell them apart.** The shell
+  knew that they were alike and asked the document list, with a comment saying so. The loader, one
+  file away, did not.
+
+## Three views of one list, 22 December 2026
+
+- **Issue**: the document list, the chat and the open panel each learned of a delete in their own
+  way. After a delete whose list refresh failed, the panel said deleted while the row said Ready and
+  the chat still counted it. A document deleted in another tab left the list and stayed in the
+  panel, or the other way round. A delete whose reply was lost was reported as "nothing was
+  deleted".
+
+- **Fix**: `known-documents.ts` holds what the page knows, the last list and the confirmed deletes,
+  and all three read it. A lost reply asks the list before it claims anything, an older list never
+  replaces a newer one, and the panel and Retry report a document they find gone.
+
+- **Lesson**: **a fact shown in three places needs one place that knows it.** 1.16.5 had told the
+  panel about deletes and stopped there. Each view was right about what it had been told.
+
+## Refreshing at the moment it hurts, 22 December 2026
+
+- **Issue**: a delete or an upload changed the page's own copy of the document list and never told
+  Next, so Back restored the list from before the change. ADR 041 had the rule already: whatever
+  changes what the layout queries has to invalidate it.
+
+- **Fix**: my first version refreshed at once, and its review broke it twice. `/w/<id>` opens the
+  newest conversation, so a refresh could replace the one on screen, with the reader's draft. And a
+  refresh that cannot be fetched is replaced by a full page load, so losing the connection just
+  after a delete lost the page. It now refreshes when the reader leaves, which is the only time
+  anybody could see the old list.
+
+- **Lesson**: **ask when stale data can be seen, not only that it is stale.** Refreshing at once was
+  right about the data and wrong about the reader.
+
+## A refresh that took the question with it, 22 December 2026
+
+- **Issue**: the chat route stores a conversation before it answers. When a workspace's first answer
+  failed, the page refreshed all the same, found that empty conversation, opened it as a new panel,
+  and the question went with its error and its Retry. Offline, the failed refresh replaced the whole
+  page with the browser's error page. Found in a browser while testing another fix.
+
+- **Fix**: only a finished answer refreshes the page at once. My first version stopped there, and
+  its review left the page while an answer was streaming: that ends the turn too, the route stores
+  the answer all the same, and Back showed the conversation without it. A turn cut short now
+  refreshes the page when the reader leaves, which also brings back an answer they stopped. Back had
+  never shown that one.
+
+- **Lesson**: **a turn ends in four ways, and "after every turn" was written for one.** Finished,
+  failed, stopped, left: the old comment called the refresh safe, which was true of the first. My
+  first fix called it wrong for the rest, which was true of the second.
+
+## A panel that outlived its answer, 22 December 2026
+
+- **Issue**: the source panel stayed open after the exchange it was opened from had been deleted, or
+  its question edited, and went on quoting the sentence of an answer that was gone. After an edit
+  the new answer's chip could even look pressed, because it cited the same passage.
+
+- **Fix**: an open citation remembers its question and its conversation, and closes with them. The
+  question, not the answer: an answer gets a new id once it is stored, while the question's is
+  minted in the browser and kept.
+
+- **Lesson**: **tie a view to the id that survives.** Keyed on the answer, the fix would have passed
+  every test with stored messages and failed for the answer just given.
+
+## Sentences about things that were not there, 22 December 2026
+
+- **Issue**: the source panel wrote its sentences for the usual case and showed them in every case.
+  A document that failed to load said that "the passage the answer quoted is below" with nothing
+  below it. A deleted one kept "The full text, as it was extracted" above "This document has been
+  deleted". A failed load could not be tried again without closing the panel.
+
+- **Fix**: each sentence appears only with what it describes, a failed load has a Try again button,
+  and the saved passage keeps its line breaks. The load state moved up to where the header can read
+  it, stored with the document and the attempt it belongs to, so a late answer cannot show under
+  another document.
+
+- **Lesson**: **a sentence in the interface is a claim, and needs the same condition as the thing it
+  describes.** Rendering the two apart is how they come to disagree.
+
+## Focus went back to a trigger that did not exist, 22 December 2026
+
+- **Issue**: closing the source panel left the keyboard on the page's body, and so did deleting a
+  document, whether it worked or not. The panel's comment said that Radix restores focus. It does,
+  to a `DialogTrigger`, and this panel has none. The Delete button was disabled while its request
+  ran, so the dialog could not give focus back to it. Nothing announced a delete that worked.
+
+- **Fix**: the panel notes what had focus when it was opened and returns there. The button is
+  `aria-disabled` instead, a row that goes hands its focus to the Documents heading, and a status
+  line says what was deleted. The review of the first version found that it moved focus for a reader
+  who had clicked into text meanwhile, since nothing has focus then either. It now asks before the
+  row goes as well as after.
+
+- **Lesson**: **a comment about what a library does is a claim to test.** This one was right about
+  the library and wrong about this component, and axe has no rule for where focus goes.
+
+## A rollback that undid more than its own change, 22 December 2026
+
+- **Issue**: deleting an exchange or editing a question hid it at once and, if the server refused,
+  restored the transcript from a copy taken before the request. The composer works meanwhile, so a
+  question asked in between was removed with its answer. If that answer was still streaming, it came
+  back without its question.
+
+- **Fix**: the rows are hidden, not removed, so a refusal has nothing to restore, and two deletes
+  that both fail come back in their places. Hidden rows are left out of what is sent to the model:
+  the first version sent them, and its review caught an exchange going out again just after it was
+  deleted.
+
+- **Lesson**: **an optimistic update should be undone, not overwritten with the past.** A snapshot
+  restores everything that has happened since to what it was.
+
+## The page whose test nobody wrote, 22 December 2026
+
+- **Issue**: `/local` needs the Content Security Policy that its own response carries, so every link
+  to it is a plain `<a>` (ADR 028). The contact page used `<Link>` from the day it was written, 6
+  September, and local mode opened from there could not run: the browser refused WebAssembly. The
+  footer, the landing page and the privacy page each have an end-to-end test for this. The contact
+  page had none.
+
+- **Fix**: an anchor, and one test that reads every file under `app` and `components` and fails on
+  any way into `/local` that is not one.
+
+- **Lesson**: **a rule about every page needs a test that finds the pages.** Three tests that each
+  name one are a list somebody has to remember to extend.
+
+## The helper existed, and the header did not use it, 22 December 2026
+
+- **Issue**: `GET /w` creates a workspace, and Next prefetches the links it sees. The header links
+  to `/w` for a signed-in reader who has no workspace, so rendering any page created one without a
+  click. `prefetchFor` was written for this after the third time it happened, and the landing page
+  uses it. The header's link did not.
+
+- **Fix**: the header's link asks `prefetchFor`. Checked in a production build: one request and one
+  new workspace per page load before, none after.
+
+- **Lesson**: **a helper protects the callers that know about it.** The fourth instance was in the
+  component most pages share.
+
+## One conversation taken for two, 22 December 2026
+
+- **Issue**: a workspace's first question is asked before any conversation exists, and the chat
+  panel was keyed by the conversation's id. When the first answer ended, the page refreshed, the id
+  arrived, and React replaced the panel with a new one. What the reader had typed meanwhile was
+  gone, a second question sent at once was cut off, and the composer lost the keyboard. Every new
+  reader's first answer did this. Found by the review of the fix for a first answer that fails.
+
+- **Fix**: the key changes for another conversation, and no longer when this one gets its id. The
+  page knows its own by its questions, which are stored under the ids the browser gave them.
+
+- **Lesson**: **a key says what a thing is, not what is known about it yet.** The tests covered
+  switching to another conversation and deleting the last one, which are changes. Going from no id
+  to the first is not, and it was the case every reader starts with.
+
+## A state from a render that nobody saw, 22 December 2026
+
+- **Issue**: the first version of that fix kept its state in one `useState`, corrected it while
+  rendering and changed it from event handlers. A question sent after React had rendered the
+  refresh and before it had committed it was lost: off the screen, out of the composer, its request
+  stopped. `useState` can compute a handler's update early, from the state of the last render, and
+  that render was the refresh's. Its review typed questions across the end of an answer, on a
+  processor slowed to a quarter and beside its server, and lost 3 of 110. Behind a network it was
+  rarer, and not gone.
+
+- **Fix**: `useReducer`, which computes an update when it renders. A test holds a refresh between
+  rendered and committed, and fails on the `useState` version. My first attempt at that test passed
+  on both.
+
+- **Lesson**: **between "arrived" and "not arrived yet" there is "rendered".** I had tested the
+  first two. On a slow phone the third can last a tenth of a second.
+
+## A key that was still held down, 22 December 2026
+
+- **Issue**: closing the phone's menu left the keyboard on the page's body: its button opened the
+  sheet by hand, and Radix gives focus back only to its own trigger. With the button made the
+  trigger, holding Enter on Close a little too long signed the reader out. Focus went back to Menu,
+  the repeat opened it again, and the next one pressed Sign out, because Radix starts a dialog on
+  its first control and skips links. Pressing Enter twice on Menu had always done that.
+
+- **Fix**: the menu starts on itself, and the first Tab goes to its first link. Found by the review
+  of the first fix, which held Enter on everything that closes the menu.
+
+- **Lesson**: **moving focus also moves the key that is still down.** It has to land where Enter
+  does no harm.
+
+## The button beside the one I had fixed, 22 December 2026
+
+- **Issue**: Retry on a failed document was disabled while it ran and gone once it had worked, and
+  either left the keyboard on the page's body. I had fixed the same two things for Delete, in the
+  same row, and not looked at the button beside it.
+
+- **Fix**: it stays focusable while it runs, and its row takes the focus when it goes. My first
+  version sent it to the Documents heading, as a delete does. In a browser the next Tab then
+  started from the top of the section instead of going on along the row.
+
+- **Lesson**: **when a bug has a shape, look for the shape before closing it.** Going through the
+  rest of the app for this one turned up more than ten older places, now in the backlog.

@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import type { DocumentSummary } from "@/lib/documents/queries";
@@ -198,6 +199,18 @@ describe("DocumentList — permissions", () => {
     expect(
       screen.getByRole("button", { name: "Delete handbook.pdf" }),
     ).toBeInTheDocument();
+  });
+
+  it("says a delete reaches the passages saved with earlier answers", async () => {
+    render(<DocumentList documents={[document()]} canWrite={true} />);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Delete handbook.pdf" }),
+    );
+
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      /including the ones saved with earlier answers/i,
+    );
   });
 });
 

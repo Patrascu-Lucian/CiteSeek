@@ -11,6 +11,7 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  SheetTrigger,
 } from "@/components/ui/sheet";
 
 export type NavItem = { href: string; label: string };
@@ -43,7 +44,7 @@ export function MainNav({
   const [open, setOpen] = useState(false);
 
   return (
-    <>
+    <Sheet open={open} onOpenChange={setOpen}>
       {/*
         Two copies rather than one moved by CSS: the sheet copy closes on
         navigation, this one must not.
@@ -69,69 +70,73 @@ export function MainNav({
           <div className="hidden items-center gap-3 md:flex">{children}</div>
         ) : null}
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="md:hidden"
-          aria-label="Menu"
-          aria-expanded={open}
-          // No `aria-controls`: the sheet's markup does not exist until it opens,
-          // so the id would dangle for as long as the button is useful.
-          onClick={() => setOpen(true)}
-        >
-          <Menu aria-hidden="true" className="size-5" />
-        </Button>
+        <SheetTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            aria-label="Menu"
+          >
+            <Menu aria-hidden="true" className="size-5" />
+          </Button>
+        </SheetTrigger>
       </div>
 
-      <Sheet open={open} onOpenChange={setOpen}>
-        {/* Radix points a dialog at a description by default and warns when it
+      {/* Radix points a dialog at a description by default and warns when it
           finds none; `undefined` is the supported way to say the title suffices. */}
-        <SheetContent className="w-72" aria-describedby={undefined}>
-          <SheetHeader>
-            <SheetTitle>Menu</SheetTitle>
-          </SheetHeader>
+      <SheetContent
+        className="w-72"
+        aria-describedby={undefined}
+        // Radix skips links, so it began on "Sign out", and a held Enter pressed it.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
+        <SheetHeader>
+          <SheetTitle>Menu</SheetTitle>
+        </SheetHeader>
 
-          {/*
+        {/*
             Unlabeled: the row above already owns the "Main" landmark, and two
             with one name is worse than one with none. No padding or gap either —
             the rows are the targets, so their fills run edge to edge and meet.
           */}
-          <nav className="my-4 flex flex-col">
-            {items.map((item) => (
-              <HeaderNavLink
-                key={item.href}
-                href={item.href}
-                items={items}
-                // No rounding, because these fills touch. `px-6` matches
-                // `SheetHeader`, so all text shares one edge.
-                className="w-full px-6 py-3 text-base"
-                // Otherwise the sheet stays open over the page it navigated to.
-                onNavigate={() => setOpen(false)}
-              >
-                {item.label}
-              </HeaderNavLink>
-            ))}
-          </nav>
+        <nav className="my-4 flex flex-col">
+          {items.map((item) => (
+            <HeaderNavLink
+              key={item.href}
+              href={item.href}
+              items={items}
+              // No rounding, because these fills touch. `px-6` matches
+              // `SheetHeader`, so all text shares one edge.
+              className="w-full px-6 py-3 text-base"
+              // Otherwise the sheet stays open over the page it navigated to.
+              onNavigate={() => setOpen(false)}
+            >
+              {item.label}
+            </HeaderNavLink>
+          ))}
+        </nav>
 
-          {/* The child selectors strip insets meant for the horizontal row, so
+        {/* The child selectors strip insets meant for the horizontal row, so
             everything lines up on the links' left edge. Here rather than in the
             shared markup, where it would be wrong on desktop. */}
-          {children ? (
-            <div className="border-border/60 flex flex-col items-start gap-2 border-t px-6 pt-4 [&_button]:px-0">
-              {sessionLabel ? (
-                <div className="flex items-center gap-2">
-                  {sessionAvatar}
-                  <span className="text-muted-foreground text-sm break-all">
-                    {sessionLabel}
-                  </span>
-                </div>
-              ) : null}
-              {children}
-            </div>
-          ) : null}
-        </SheetContent>
-      </Sheet>
-    </>
+        {children ? (
+          <div className="border-border/60 flex flex-col items-start gap-2 border-t px-6 pt-4 [&_button]:px-0">
+            {sessionLabel ? (
+              <div className="flex items-center gap-2">
+                {sessionAvatar}
+                <span className="text-muted-foreground text-sm break-all">
+                  {sessionLabel}
+                </span>
+              </div>
+            ) : null}
+            {children}
+          </div>
+        ) : null}
+      </SheetContent>
+    </Sheet>
   );
 }

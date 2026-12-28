@@ -14,6 +14,7 @@ import type { ChatSource } from "@/lib/ai/types";
 import { CitationLink } from "./citation-chip";
 import { CitationProvider } from "./citation-context";
 import { InertImage, SemanticEmphasis, SemanticStrong } from "./safe-markdown";
+import type { OpenCitation } from "./source-panel";
 import { useKeptSelection } from "./use-kept-selection";
 
 /**
@@ -39,13 +40,16 @@ const MARKDOWN_COMPONENTS = {
 export function Answer({
   text,
   sources,
+  questionId,
   onSelectSource,
   selectedChunkId,
   settled = true,
 }: {
   text: string;
   sources: readonly ChatSource[];
-  onSelectSource: (source: ChatSource, claim: string | null) => void;
+  /** The question it answers, which is what names the exchange. */
+  questionId?: string;
+  onSelectSource: OpenCitation;
   selectedChunkId: string | null;
   /** False while this answer is still streaming. Every answer cites nothing
    * before its first marker arrives, so the note below would flash on all of
@@ -53,8 +57,14 @@ export function Answer({
   settled?: boolean;
 }) {
   const citations = useMemo(
-    () => ({ text, sources, selectedChunkId, onSelect: onSelectSource }),
-    [text, sources, selectedChunkId, onSelectSource],
+    () => ({
+      text,
+      sources,
+      selectedChunkId,
+      onSelect: (source: ChatSource, claim: string | null) =>
+        onSelectSource(source, claim, questionId),
+    }),
+    [text, sources, selectedChunkId, onSelectSource, questionId],
   );
 
   const prose = useRef<HTMLDivElement>(null);

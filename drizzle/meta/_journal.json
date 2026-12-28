@@ -99,6 +99,13 @@
       "when": 1795453130701,
       "tag": "0013_a_failed_document_records_why",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797937795440,
+      "tag": "0014_a_deleted_document_leaves_no_passages",
+      "breakpoints": true
     }
   ]
 }

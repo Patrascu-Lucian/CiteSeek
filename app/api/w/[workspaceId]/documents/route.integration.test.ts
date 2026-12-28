@@ -20,6 +20,7 @@ import {
   createTestWorkspace,
 } from "@/lib/db/test-helpers";
 import { verificationTokens } from "@/lib/db/schema";
+import { isDocumentNotFound } from "@/lib/documents/not-found";
 import type * as DocumentQueries from "@/lib/documents/queries";
 import {
   createQueuedDocument,
@@ -445,6 +446,43 @@ describe("GET — the stored message stays on the server", () => {
     expect(JSON.parse(listed)).toMatchObject({
       documents: [{ id: document.id, failureReason: "embedding_unavailable" }],
     });
+  });
+});
+
+describe("/documents/[id] — a 404 says which kind it is", () => {
+  const ROUTES = ["GET", "DELETE", "retry"] as const;
+
+  async function call(
+    route: (typeof ROUTES)[number],
+    workspaceId: string,
+    documentId: string,
+  ) {
+    const { GET, DELETE } = await import("./[documentId]/route");
+    const { POST: retry } = await import("./[documentId]/retry/route");
+
+    return { GET, DELETE, retry }[route](
+      new Request("http://test/api/document"),
+      { params: Promise.resolve({ workspaceId, documentId }) },
+    );
+  }
+
+  it.each(ROUTES)("%s says the document is not there", async (route) => {
+    const workspace = await signedInWorkspace();
+
+    const response = await call(route, workspace.id, crypto.randomUUID());
+
+    await expect(isDocumentNotFound(response)).resolves.toBe(true);
+  });
+
+  it.each(ROUTES)("%s says no such thing once signed out", async (route) => {
+    const workspace = await signedInWorkspace();
+    const document = await failedDocument(workspace.id);
+    currentActor.value = null;
+
+    const response = await call(route, workspace.id, document.id);
+
+    expect(response.status).toBe(404);
+    await expect(isDocumentNotFound(response)).resolves.toBe(false);
   });
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { AlertTriangle, FileWarning, Loader2 } from "lucide-react";
 
 import {
@@ -7,6 +7,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
 import type { ChatSource } from "@/lib/ai/types";
 import {
   closestSentence,
@@ -24,6 +25,16 @@ export type SourceTarget =
   | { kind: "citation"; source: ChatSource; claim: string | null }
   | { kind: "document"; documentId: string; filename: string };
 
+/** What a citation's chip hands over. The question names the exchange it is in. */
+export type OpenCitation = (
+  source: ChatSource,
+  claim: string | null,
+  questionId?: string,
+) => void;
+
+export const documentIdOf = (target: SourceTarget): string =>
+  target.kind === "citation" ? target.source.documentId : target.documentId;
+
 /** How the panel gets a document's canonical text. Injected rather than fetched
  * here, because local mode has no route to call — its text is in IndexedDB, and
  * the panel is the same component either way. */
@@ -32,57 +43,155 @@ export type LoadDocumentText = (documentId: string) => Promise<LoadState>;
 export type LoadState =
   | { status: "loading" }
   | { status: "loaded"; contentText: string }
-  /** The document is gone, or its text was never stored. */
-  | { status: "unavailable"; reason: "deleted" | "no-text" }
+  /** The document is gone, its text was never stored, or the reader was refused. */
+  | { status: "unavailable"; reason: "deleted" | "no-text" | "denied" }
   | { status: "error" };
+
+const UNAVAILABLE_COPY = {
+  deleted: "This document has been deleted.",
+  "no-text": "This document's text is no longer stored.",
+  denied: "This document can't be opened right now.",
+};
+
+type PanelProps = {
+  loadText: LoadDocumentText;
+  /** Its text may already be on screen, and asking again only returns the 404. */
+  deleted?: boolean;
+  /** Where the keyboard goes on closing if what opened the panel is gone. */
+  fallbackFocusId?: string;
+  onClose: () => void;
+};
 
 export function SourcePanel({
   target,
-  loadText,
-  deletedIds,
-  onClose,
-}: {
+  ...props
+}: PanelProps & {
+  /** A new object each time something is opened, even the same thing: that is
+   * when the panel notes what to give focus back to. */
   target: SourceTarget | null;
-  loadText: LoadDocumentText;
-  /** Deleted on this page: text loaded for them before the delete is stale,
-   * and asking again could only return the 404. */
-  deletedIds?: ReadonlySet<string>;
-  onClose: () => void;
 }) {
+  return target ? <OpenSource target={target} {...props} /> : null;
+}
+
+/** Each result is kept with the document and the attempt it answers, so none can
+ * show under another document, not even for a frame. */
+function useDocumentText(
+  documentId: string,
+  loadText: LoadDocumentText,
+  deleted: boolean,
+) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{
+    documentId: string;
+    attempt: number;
+    state: LoadState;
+  } | null>(null);
+
+  useEffect(() => {
+    if (deleted) return;
+
+    let current = true;
+    const settle = (state: LoadState) => {
+      if (current) setResult({ documentId, attempt, state });
+    };
+    loadText(documentId).then(settle, () => settle({ status: "error" }));
+
+    return () => {
+      current = false;
+    };
+  }, [documentId, loadText, deleted, attempt]);
+
+  const answered =
+    result?.documentId === documentId && result.attempt === attempt;
+  const state: LoadState = deleted
+    ? { status: "unavailable", reason: "deleted" }
+    : answered
+      ? result.state
+      : { status: "loading" };
+
+  return { state, retry: () => setAttempt((count) => count + 1) };
+}
+
+function lineUnder(target: SourceTarget, state: LoadState): string | null {
+  if (target.kind === "document") {
+    return state.status === "loaded"
+      ? "The full text, as it was extracted"
+      : null;
+  }
+
+  const { marker, pageNumber } = target.source;
+  return pageNumber === null
+    ? `Cited as [${marker}]`
+    : `Cited as [${marker}] · page ${pageNumber}`;
+}
+
+function OpenSource({
+  target,
+  loadText,
+  deleted = false,
+  fallbackFocusId,
+  onClose,
+}: PanelProps & { target: SourceTarget }) {
   const id = useId();
-  if (!target) return null;
+  const contentRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<Element | null>(null);
+
+  useLayoutEffect(() => {
+    openerRef.current = document.activeElement;
+  }, [target]);
+
+  function close() {
+    // Only from inside: Escape also closes the panel while the reader is typing
+    // somewhere else.
+    if (contentRef.current?.contains(document.activeElement)) {
+      const opener = openerRef.current;
+      const next =
+        opener instanceof HTMLElement && opener.isConnected
+          ? opener
+          : fallbackFocusId && document.getElementById(fallbackFocusId);
+      if (next) next.focus({ preventScroll: true });
+    }
+    onClose();
+  }
+
+  const { state, retry } = useDocumentText(
+    documentIdOf(target),
+    loadText,
+    deleted,
+  );
 
   const filename =
     target.kind === "citation" ? target.source.filename : target.filename;
-  const documentId =
-    target.kind === "citation" ? target.source.documentId : target.documentId;
   const claim = target.kind === "citation" ? target.claim : null;
+  const missing = state.status === "error" || state.status === "unavailable";
+  const line = lineUnder(target, state);
+  const describedBy = [line && `${id}-line`, claim && `${id}-claim`];
 
   return (
     /*
       Non-modal: checking a citation means reading the claim and the passage
       together, and a modal sheet dims the conversation behind it. What that
-      gives up is the focus trap, which was never wanted — Radix still moves
-      focus in, restores it, and dismisses on Escape. Outside clicks deliberately
-      do not dismiss, or the panel would vanish on the way back to the answer.
+      gives up is the focus trap, which was never wanted. Radix still moves focus
+      in and dismisses on Escape, but gives focus back only to a DialogTrigger,
+      and there is none here. Outside clicks deliberately do not dismiss, or the
+      panel would vanish on the way back to the answer.
     */
-    <Sheet open modal={false} onOpenChange={(open) => !open && onClose()}>
+    <Sheet open modal={false} onOpenChange={(open) => !open && close()}>
       <SheetContent
+        ref={contentRef}
         overlay={false}
-        aria-describedby={claim ? `${id}-line ${id}-claim` : `${id}-line`}
+        aria-describedby={describedBy.filter(Boolean).join(" ") || undefined}
         onInteractOutside={(event) => event.preventDefault()}
       >
         <SheetHeader>
           <SheetTitle>{filename}</SheetTitle>
           {/* Not SheetDescription: Radix lists its id after aria-describedby's,
             which would announce the claim before this line. */}
-          <p id={`${id}-line`} className="text-muted-foreground text-sm">
-            {target.kind === "document"
-              ? "The full text, as it was extracted"
-              : target.source.pageNumber === null
-                ? `Cited as [${target.source.marker}]`
-                : `Cited as [${target.source.marker}] · page ${target.source.pageNumber}`}
-          </p>
+          {line ? (
+            <p id={`${id}-line`} className="text-muted-foreground text-sm">
+              {line}
+            </p>
+          ) : null}
           {claim ? (
             <blockquote
               id={`${id}-claim`}
@@ -93,14 +202,11 @@ export function SourcePanel({
           ) : null}
         </SheetHeader>
 
-        {/* Keyed by document so a citation from another source remounts clean,
-          rather than resetting state inside the fetch effect and rendering one
-          frame of the previous document's text. */}
         <SourceBody
-          key={documentId}
           target={target}
-          loadText={loadText}
-          deleted={deletedIds?.has(documentId) ?? false}
+          state={state}
+          label={missing ? `About ${filename}` : `Source text of ${filename}`}
+          onRetry={retry}
         />
       </SheetContent>
     </Sheet>
@@ -109,44 +215,21 @@ export function SourcePanel({
 
 function SourceBody({
   target,
-  loadText,
-  deleted,
+  state,
+  label,
+  onRetry,
 }: {
   target: SourceTarget;
-  loadText: LoadDocumentText;
-  deleted: boolean;
+  state: LoadState;
+  label: string;
+  onRetry: () => void;
 }) {
-  const [loaded, setLoaded] = useState<LoadState>({ status: "loading" });
-  const state: LoadState = deleted
-    ? { status: "unavailable", reason: "deleted" }
-    : loaded;
+  const regionRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLElement>(null);
   const boldRef = useRef<HTMLElement>(null);
 
   const source = target.kind === "citation" ? target.source : null;
   const claim = target.kind === "citation" ? target.claim : null;
-  const documentId =
-    target.kind === "citation" ? target.source.documentId : target.documentId;
-
-  useEffect(() => {
-    // Guards a slow response for a citation the reader has already replaced
-    // from overwriting the newer one.
-    let current = true;
-
-    void (async () => {
-      try {
-        const next = await loadText(documentId);
-
-        if (current) setLoaded(next);
-      } catch {
-        if (current) setLoaded({ status: "error" });
-      }
-    })();
-
-    return () => {
-      current = false;
-    };
-  }, [documentId, loadText]);
 
   // Scrolls once the highlight exists, not when the panel opens: the text has to
   // be in the DOM before there is anything to scroll to.
@@ -182,14 +265,15 @@ function SourceBody({
         </p>
       ) : null}
       {/*
-        Scrolls, and holds no focusable children — so without a tab stop of its own
-        a keyboard-only reader cannot reach the rest of the document. Caught by axe
+        The text scrolls and holds nothing focusable, so without a tab stop here a
+        keyboard-only reader cannot reach the rest of the document. Caught by axe
         as `scrollable-region-focusable`. Named `role="region"` rather than a bare
         `tabIndex`, which would be a stop that announces nothing.
       */}
       <div
+        ref={regionRef}
         role="region"
-        aria-label={`Source text of ${target.kind === "citation" ? target.source.filename : target.filename}`}
+        aria-label={label}
         tabIndex={0}
         className="focus-visible:ring-ring flex-1 overflow-y-auto px-6 py-4 focus-visible:ring-2 focus-visible:outline-none"
       >
@@ -203,22 +287,51 @@ function SourceBody({
         {state.status === "error" ? (
           <div role="alert" className="text-sm">
             <p className="font-medium">This source couldn&apos;t be loaded.</p>
-            <p className="text-muted-foreground mt-1">
-              The passage the answer quoted is below, so you can still read it.
-            </p>
-            {source ? <StoredQuote quote={source.quote} /> : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => {
+                onRetry();
+                // This button goes while the text loads, and focus with it.
+                regionRef.current?.focus();
+              }}
+            >
+              Try again
+            </Button>
+            {source?.quote ? (
+              <>
+                <p className="text-muted-foreground mt-1">
+                  The passage the answer quoted is below, so you can still read
+                  it.
+                </p>
+                <StoredQuote quote={source.quote} />
+              </>
+            ) : null}
           </div>
         ) : null}
 
         {state.status === "unavailable" ? (
-          <div className="text-sm">
+          <div
+            role={state.reason === "denied" ? "alert" : undefined}
+            className="text-sm"
+          >
             <p className="flex items-center gap-2 font-medium">
               <FileWarning aria-hidden="true" className="size-4" />
-              {state.reason === "deleted"
-                ? "This document has been deleted."
-                : "This document's text is no longer stored."}
+              {UNAVAILABLE_COPY[state.reason]}
             </p>
-            {source ? (
+            {state.reason === "denied" ? (
+              <p className="text-muted-foreground mt-1">
+                Reload the page. If you signed out in another tab, sign in
+                again.
+              </p>
+            ) : null}
+            {source && state.reason === "deleted" ? (
+              <p className="text-muted-foreground mt-1">
+                Its text is gone, and so is the passage this answer cited.
+              </p>
+            ) : source?.quote ? (
               <>
                 <p className="text-muted-foreground mt-1">
                   The passage the answer quoted was saved with the citation:
@@ -293,8 +406,8 @@ function SourceBody({
 
 function StoredQuote({ quote }: { quote: string }) {
   return (
-    <blockquote className="border-border text-muted-foreground mt-2 border-l-2 pl-3 text-sm">
-      {quote}
+    <blockquote className="border-border text-muted-foreground mt-2 border-l-2 pl-3 text-sm whitespace-pre-wrap">
+      {unwrapForDisplay(quote)}
     </blockquote>
   );
 }

@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { type MessageCitation, chats, messages } from "@/lib/db/schema";
 import {
@@ -8,6 +8,10 @@ import {
   createTestUser,
   createTestWorkspace,
 } from "@/lib/db/test-helpers";
+import {
+  createQueuedDocument,
+  deleteDocumentInWorkspace,
+} from "@/lib/documents/queries";
 import { deleteUserAccount } from "@/lib/users/deletion";
 
 import {
@@ -42,6 +46,18 @@ const CITATION: MessageCitation = {
   charEnd: 38,
   quote: "Expenses are reimbursed within 30 days.",
 };
+
+/** `CITATION`, naming a document the workspace holds: a save drops the passage of
+ * one it does not. */
+async function citationIn(workspaceId: string): Promise<MessageCitation> {
+  const { id } = await createQueuedDocument(workspaceId, {
+    filename: CITATION.filename,
+    mimeType: "application/pdf",
+    sizeBytes: 2048,
+  });
+
+  return { ...CITATION, documentId: id };
+}
 
 async function scenario(label = "owner") {
   const user = await createTestUser(db, label);
@@ -82,13 +98,14 @@ describe("getOrCreateChat", () => {
 describe("appendMessages", () => {
   it("stores a turn with its citations", async () => {
     const { workspace, user, chat } = await scenario("stores");
+    const citation = await citationIn(workspace.id);
 
     const written = await appendMessages(workspace.id, user.id, chat.id, [
       { role: "user", content: "What is the policy?" },
       {
         role: "assistant",
         content: "Paid in 30 days [1].",
-        citations: [CITATION],
+        citations: [citation],
       },
     ]);
 
@@ -96,7 +113,7 @@ describe("appendMessages", () => {
 
     const stored = await listChatMessages(workspace.id, user.id, chat.id);
     expect(stored.map((m) => m.role)).toEqual(["user", "assistant"]);
-    expect(stored[1]!.citations).toEqual([CITATION]);
+    expect(stored[1]!.citations).toEqual([citation]);
   });
 
   it("stores an empty citation list for a refusal", async () => {
@@ -209,12 +226,13 @@ describe("loadLatestChat", () => {
 
   it("restores the conversation with its citations intact", async () => {
     const { workspace, user, chat } = await scenario("restore");
+    const citation = await citationIn(workspace.id);
     await appendMessages(workspace.id, user.id, chat.id, [
       { role: "user", content: "What is the policy?" },
       {
         role: "assistant",
         content: "Paid in 30 days [1].",
-        citations: [CITATION],
+        citations: [citation],
       },
     ]);
 
@@ -223,7 +241,7 @@ describe("loadLatestChat", () => {
     expect(restored!.chatId).toBe(chat.id);
     // The chips have to keep working after a reload, which means the anchors
     // survive the round trip through jsonb unchanged.
-    expect(restored!.messages[1]!.citations[0]).toEqual(CITATION);
+    expect(restored!.messages[1]!.citations[0]).toEqual(citation);
   });
 
   it("does not return another user's chat in a shared workspace", async () => {
@@ -759,5 +777,231 @@ describe("a client id that was already stored", () => {
     ]);
     // The first keeps the name; the second falls back rather than colliding.
     expect(stored.filter((one) => one.id === id)).toHaveLength(1);
+  });
+});
+
+describe("an answer whose document is deleted", () => {
+  it("is saved without the passage of a document no longer in the workspace", async () => {
+    const { workspace, user, chat } = await scenario("gone");
+    const { workspace: another } = await scenario("gone-elsewhere");
+    const gone = await citationIn(workspace.id);
+    const kept = await citationIn(workspace.id);
+    const foreign = await citationIn(another.id);
+    await deleteDocumentInWorkspace(workspace.id, gone.documentId);
+
+    await appendMessages(workspace.id, user.id, chat.id, [
+      { role: "user", content: "A question" },
+      {
+        role: "assistant",
+        content: "An answer [2]",
+        citations: [gone, kept, foreign],
+      },
+    ]);
+
+    const stored = await listChatMessages(workspace.id, user.id, chat.id);
+    expect(stored[1]!.citations).toEqual([
+      { ...gone, quote: "" },
+      kept,
+      { ...foreign, quote: "" },
+    ]);
+  });
+
+  /** Resolves once this many connections wait for a lock. */
+  async function blocked(count: number) {
+    const { client: observer } = createTestClient();
+    await vi
+      .waitFor(
+        async () => {
+          const [row] = await observer<{ total: number }[]>`
+            select count(*)::int as total from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`;
+          expect(row!.total).toBe(count);
+        },
+        { timeout: 10_000, interval: 20 },
+      )
+      .finally(() => observer.end());
+  }
+
+  /** Two writes that overlap for certain: each runs on a connection of its own
+   * until the table lock stops it, with the row locks it took on the way. */
+  async function overlap<A, B>(
+    first: () => Promise<A>,
+    second: () => Promise<B>,
+  ) {
+    return client
+      .begin(async (sql) => {
+        await sql`lock table messages in share mode`;
+        const one = first();
+        await blocked(1);
+        const two = second();
+        await blocked(2);
+        return { one, two };
+      })
+      .then(({ one, two }) => Promise.all([one, two]));
+  }
+
+  async function savingAnAnswer(label: string) {
+    const { workspace, user, chat } = await scenario(label);
+    const citation = await citationIn(workspace.id);
+
+    return {
+      workspace,
+      user,
+      chat,
+      citation,
+      save: () =>
+        appendMessages(workspace.id, user.id, chat.id, [
+          {
+            role: "assistant",
+            content: "An answer [1]",
+            citations: [citation],
+          },
+        ]),
+    };
+  }
+
+  it.each(["save", "delete"])(
+    "keeps no passage when the two overlap and the %s is first",
+    async (first) => {
+      const { workspace, user, chat, citation, save } = await savingAnAnswer(
+        `overlap-${first}`,
+      );
+      const remove = () =>
+        deleteDocumentInWorkspace(workspace.id, citation.documentId);
+
+      await (first === "save" ? overlap(save, remove) : overlap(remove, save));
+
+      const [stored] = await listChatMessages(workspace.id, user.id, chat.id);
+      expect(stored!.citations).toEqual([{ ...citation, quote: "" }]);
+    },
+  );
+
+  it("keeps neither passage when two documents it cites are deleted at once", async () => {
+    const { workspace, user, chat } = await scenario("overlap-both");
+    const one = await citationIn(workspace.id);
+    const two = await citationIn(workspace.id);
+    await appendMessages(workspace.id, user.id, chat.id, [
+      {
+        role: "assistant",
+        content: "An answer [1][2]",
+        citations: [one, two],
+      },
+    ]);
+
+    await overlap(
+      () => deleteDocumentInWorkspace(workspace.id, one.documentId),
+      () => deleteDocumentInWorkspace(workspace.id, two.documentId),
+    );
+
+    const [stored] = await listChatMessages(workspace.id, user.id, chat.id);
+    expect(stored!.citations).toEqual([
+      { ...one, quote: "" },
+      { ...two, quote: "" },
+    ]);
+  });
+
+  it("lets three documents be deleted at once", async () => {
+    const { workspace, user, chat } = await scenario("overlap-three");
+    const [a, b, c] = await Promise.all(
+      [0, 1, 2].map(() => citationIn(workspace.id)),
+    );
+    const answerFrom = (...citations: MessageCitation[]) =>
+      appendMessages(workspace.id, user.id, chat.id, [
+        { role: "assistant", content: "An answer", citations },
+      ]);
+    await answerFrom(a!, b!, c!);
+    await answerFrom(c!);
+    await answerFrom(a!);
+    await answerFrom(a!, b!);
+    const [, fromC, fromA] = await listChatMessages(
+      workspace.id,
+      user.id,
+      chat.id,
+    );
+
+    /** Keeps one answer locked, which decides where a delete stops on its way.
+     * Ending the connection lets it go. */
+    const hold = async (message: { id: string }) => {
+      const { client: holder } = createTestClient();
+      await holder`begin`;
+      await holder`select 1 from messages where id = ${message.id} for update`;
+      return () => holder.end();
+    };
+    const releaseC = await hold(fromC!);
+    const releaseA = await hold(fromA!);
+    const remove = ({ documentId }: MessageCitation) =>
+      deleteDocumentInWorkspace(workspace.id, documentId);
+
+    try {
+      const first = remove(c!);
+      await blocked(1);
+      const second = remove(a!);
+      await blocked(2);
+      await releaseC();
+      await first;
+      const third = remove(b!);
+      await blocked(2);
+      await releaseA();
+
+      // Without one order they wait for each other's answers.
+      expect(await Promise.all([second, third])).toEqual([true, true]);
+    } finally {
+      await Promise.all([releaseC(), releaseA()]);
+    }
+  });
+
+  it("is saved before its account's delete, when it is first", async () => {
+    const { user, save } = await savingAnAnswer("overlap-account");
+
+    expect(await overlap(save, () => deleteUserAccount(user.id))).toEqual([
+      1,
+      true,
+    ]);
+  });
+
+  it("does not stop its account's delete, when that is first", async () => {
+    const { user, save } = await savingAnAnswer("overlap-account-first");
+
+    const [deleted, saved] = await overlap(
+      () => deleteUserAccount(user.id),
+      () => save().catch((error: unknown) => error),
+    );
+
+    expect(deleted).toBe(true);
+    // A foreign key: the conversation went with the account.
+    expect(saved).toMatchObject({ cause: { code: "23503" } });
+  });
+
+  it("is not edited while another writer holds its conversation", async () => {
+    const { workspace, user, chat } = await scenario("overlap-edit");
+    const id = crypto.randomUUID();
+    await appendMessages(workspace.id, user.id, chat.id, [
+      { id, role: "user", content: "A question" },
+    ]);
+
+    const { edit } = await client.begin(async (sql) => {
+      await sql`select 1 from chats where id = ${chat.id} for no key update`;
+      const started = deleteFromTurn(workspace.id, user.id, chat.id, id);
+      await blocked(1);
+      return { edit: started };
+    });
+
+    expect(await edit).toBe(1);
+  });
+
+  it("keeps its place and its name beside a turn saved at the same moment", async () => {
+    const { workspace, user, chat } = await scenario("overlap-turns");
+    const ids = [crypto.randomUUID(), crypto.randomUUID()];
+    const save = (id: string) => () =>
+      appendMessages(workspace.id, user.id, chat.id, [
+        { id, role: "user", content: "A question" },
+        { role: "assistant", content: "An answer" },
+      ]);
+
+    await overlap(save(ids[0]!), save(ids[1]!));
+
+    const stored = await listChatMessages(workspace.id, user.id, chat.id);
+    expect(stored.map((message) => message.position)).toEqual([0, 1, 2, 3]);
+    expect([stored[0]!.id, stored[2]!.id]).toEqual(ids);
   });
 });

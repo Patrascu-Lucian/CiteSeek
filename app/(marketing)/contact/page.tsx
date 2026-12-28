@@ -35,9 +35,9 @@ export default function ContactPage() {
           </p>
           <p className="mt-2">
             Documents held in your browser by{" "}
-            <Link href="/local" className="underline" prefetch={false}>
+            <a href="/local" className="underline">
               local mode
-            </Link>{" "}
+            </a>{" "}
             never reached a server, so no request here can remove them. Clear
             them from that page.
           </p>

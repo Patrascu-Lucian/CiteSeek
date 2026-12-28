@@ -12,6 +12,7 @@ import { CopyAnswer } from "./copy-answer";
 import { TurnActions } from "./turn-actions";
 import { shortenQuestion } from "./turn-label";
 import { PastRefusal, Refusal } from "./refusal";
+import type { OpenCitation } from "./source-panel";
 
 /** `Answer` pulls in Streamdown — **428 KB raw**, measured, and it was in the
  * initial HTML of every visit. `ssr` stays on; only the client fetch is deferred. */
@@ -123,6 +124,7 @@ export function MessageList({
   messages,
   onSelectSource,
   selectedChunkId,
+  isGone = () => false,
   uploadHref,
   documents,
   canUpload,
@@ -140,8 +142,9 @@ export function MessageList({
   streaming = false,
 }: {
   messages: readonly ChatUIMessage[];
-  onSelectSource: (source: ChatSource, claim: string | null) => void;
+  onSelectSource: OpenCitation;
   selectedChunkId: string | null;
+  isGone?: (documentId: string) => boolean;
   /** Omitted where the transcript is not stored, so there is nothing to delete. */
   onDeleteTurn?: (messageId: string) => void;
   /** Receives the reworded question. Everything below it goes with the old one. */
@@ -252,6 +255,7 @@ export function MessageList({
                 <Answer
                   text={messageText(message)}
                   sources={messageSources(message)}
+                  questionId={messages[index - 1]?.id}
                   onSelectSource={onSelectSource}
                   selectedChunkId={selectedChunkId}
                   settled={settled}
@@ -325,7 +329,12 @@ export function MessageList({
                 {copyable ? (
                   <CopyAnswer
                     text={messageText(message)}
-                    sources={messageSources(message)}
+                    // A copy must not quote what the reader has deleted.
+                    sources={messageSources(message).map((source) =>
+                      isGone(source.documentId)
+                        ? { ...source, quote: "" }
+                        : source,
+                    )}
                     question={messageText(messages[index - 1] ?? message)}
                   />
                 ) : null}

@@ -4317,3 +4317,58 @@ than two cells is chosen.
 
 ↳ **Kept, 6 December 2026: ADR 065's status reads "decided"**, as ADR 061's does for a candidate a
 measured run declined; 063 and 064 say "accepted" for decisions no run decided.
+
+## What the 1.16.6 reviews parked, 22 December 2026
+
+The reviews of 1.16.6 found these beside what it fixes. All are older than the release.
+
+**Other controls still lose the keyboard's place**, each because it goes, or is disabled, as it is
+used: deleting an exchange or a conversation, renaming a conversation, editing a question, "New
+conversation", Stop, Retry on a failed answer, Dismiss on a refused file, a starter question, the
+answer that fills a conversation, the model download in local mode, and "Delete my account" when
+the server refuses.
+
+**A refused question whose save fails is logged with its text.** That save runs in the route itself,
+and Next prints the failed insert with its parameters, while the privacy page says that message
+bodies are never written to logs. 1.16.6 removed the usual cause, two turns saved at once. Deleting
+the conversation while the question is on its way still does it.
+
+**An answer that cannot be saved disappears without a trace.** The AI SDK swallows an error thrown
+in the route's `onFinish`: the reader sees a finished answer that is gone after a reload, and the
+log says nothing. Deleting a conversation while its answer streams does it. Log the failure, with
+ids and never the text.
+
+**An edit reaches what was asked after it.** If a newer question is stored before the edit is
+confirmed, the server deletes it with the rest, and the page shows it until a reload. Editing an
+earlier question while a later answer streams leaves that answer without its question.
+
+**Back pressed while a delete is still on its way lists the document** until the workspace is opened
+again.
+
+**"New conversation" closes the source panel.** Its action redirects, which rebuilds the shell. ADR
+041 says that the panel stays open across a change of conversation, and that holds only for links.
+
+**Deleting an account fails if a conversation is created in another tab at that moment.** One locks
+the workspace and then the user, the other the reverse, and Postgres ends the delete. The route
+signs the reader out first, so they are signed out of an account that is still there. An upload does
+not do it.
+
+**Focus cannot be seen in Windows contrast themes** on the header's links, the theme buttons, the
+upload area and a document's row. It is drawn as a shadow, with `outline-none`, and forced colors
+drop shadows. Tailwind's `outline-hidden` keeps an outline there.
+
+**Retry can say that nothing was retried when only the reply was lost.** Delete asks the list
+before it claims anything; Retry does not. And of two retries at once, the first to finish frees
+the other's button, because the shell remembers one busy document.
+
+**A new account's header can lack "Usage" until its first answer**, since 1.16.6, when its first
+page is the landing page. Prefetching the header's link used to create the workspace, so the header
+was drawn with it. Opening `/w` with a document request would draw it again.
+
+**In local mode the source panel can say that a passage is gone while Copy still quotes it**, since
+1.16.6, when another tab has deleted everything. The panel would have to tell the chat, as the
+workspace's does.
+
+**Two tests are weaker than they look.** "lets three documents be deleted at once" notices a
+missing lock in about half of its runs. "survives the stream ending" fails if its selection is made
+at the instant React commits an update, which a reader can meet too.

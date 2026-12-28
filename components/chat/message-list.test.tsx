@@ -331,6 +331,7 @@ describe("MessageList — a conversation restored from the database", () => {
     expect(onSelectSource).toHaveBeenCalledWith(
       expect.objectContaining({ chunkId: "chunk-restored", pageNumber: 7 }),
       "Within 30 days of an approved claim.",
+      "stored-1",
     );
   });
 
