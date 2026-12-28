@@ -1,4 +1,11 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -35,6 +42,7 @@ const FINISHED: TurnEnd = { isAbort: false, isError: false };
 const chat = vi.hoisted(() => ({
   onFinish: undefined as ((end: TurnEnd) => void) | undefined,
   error: undefined as Error | undefined,
+  sendMessage: vi.fn<(message: { id: string }) => void>(),
 }));
 
 vi.mock("@ai-sdk/react", async () => {
@@ -57,7 +65,7 @@ vi.mock("@ai-sdk/react", async () => {
         setMessages,
         status: "ready",
         error: chat.error,
-        sendMessage: vi.fn(),
+        sendMessage: chat.sendMessage,
         regenerate: vi.fn(),
         stop: vi.fn(),
         clearError: vi.fn(),
@@ -170,7 +178,7 @@ describe("the conversation list after a turn", () => {
 
     expect(router.refresh).not.toHaveBeenCalled();
 
-    chat.onFinish?.(FINISHED);
+    act(() => chat.onFinish?.(FINISHED));
 
     expect(router.refresh).toHaveBeenCalledOnce();
   });
@@ -207,7 +215,7 @@ describe("the conversation list after a turn", () => {
       signedIn: false,
     });
 
-    chat.onFinish?.(FINISHED);
+    act(() => chat.onFinish?.(FINISHED));
     chat.onFinish?.({ ...FINISHED, isAbort: true });
     unmount();
 
@@ -359,6 +367,95 @@ describe("when the open conversation goes away", () => {
 
     expect(screen.queryByText("A question")).not.toBeInTheDocument();
     expect(screen.getByText("Another question")).toBeInTheDocument();
+  });
+});
+
+describe("a workspace's first conversation", () => {
+  const box = () => screen.getByRole("textbox", { name: /ask a question/i });
+
+  /** One question asked and the next being typed, before any refresh. */
+  async function askAndType() {
+    const { rerender } = renderWorkspace({ documents: [doc(READY)] });
+    await userEvent.type(box(), "A question{Enter}A draft");
+
+    return {
+      questionId: chat.sendMessage.mock.lastCall![0].id,
+      refresh: (activeChatId: string | null, ...questionIds: string[]) =>
+        rerender(
+          workspace({
+            documents: [doc(READY)],
+            activeChatId,
+            initialMessages: questionIds.map((id) => ({
+              id,
+              role: "user",
+              parts: [{ type: "text", text: "Stored" }],
+            })),
+          }),
+        ),
+    };
+  }
+
+  it("leaves the draft and the keyboard alone when it gets its id", async () => {
+    const { questionId, refresh } = await askAndType();
+
+    act(() => chat.onFinish?.(FINISHED));
+    refresh("chat-1", questionId);
+
+    expect(box()).toHaveValue("A draft");
+    expect(box()).toHaveFocus();
+  });
+
+  it("does the same when the next question is already on its way", async () => {
+    const { questionId, refresh } = await askAndType();
+
+    act(() => chat.onFinish?.(FINISHED));
+    await userEvent.type(box(), "{Enter}Another draft");
+    refresh("chat-1", questionId);
+
+    expect(box()).toHaveValue("Another draft");
+  });
+
+  it("does the same while its question is not stored yet", async () => {
+    // Changing the theme refreshes the page too, and can do it at any time.
+    const { refresh } = await askAndType();
+
+    refresh("chat-1");
+
+    expect(box()).toHaveValue("A draft");
+  });
+
+  it.each([
+    ["another tab has begun", () => [crypto.randomUUID()]],
+    ["another tab has gone on with", (id: string) => [id, crypto.randomUUID()]],
+  ])("is read from the server when it is one that %s", async (_who, ids) => {
+    const { questionId, refresh } = await askAndType();
+
+    const stored = ids(questionId);
+    refresh("chat-1", ...stored);
+
+    expect(box()).toHaveValue("");
+    expect(screen.getAllByText("Stored")).toHaveLength(stored.length);
+  });
+
+  it("is not an empty one, once its question is stored", async () => {
+    const { refresh } = await askAndType();
+
+    act(() => chat.onFinish?.(FINISHED));
+    refresh("chat-2");
+
+    expect(box()).toHaveValue("");
+  });
+
+  it("is cleared like any other when it is deleted", async () => {
+    const { questionId, refresh } = await askAndType();
+    refresh("chat-1", questionId);
+
+    refresh(null);
+
+    expect(box()).toHaveValue("");
+    // Back all the same, it is read from the server: that panel asked nothing.
+    refresh("chat-1", questionId);
+    expect(screen.getByText("Stored")).toBeInTheDocument();
   });
 });
 
@@ -844,6 +941,56 @@ describe("what a delete leaves the keyboard and a screen reader", () => {
     await waitFor(() => {
       expect(announced()).toHaveTextContent("handbook.pdf was deleted.");
     });
+    expect(document.body).toHaveFocus();
+  });
+
+  it("stays on Retry while it runs, and moves to its row once it has worked", async () => {
+    const failed = { status: "failed", canRetry: true } as const;
+    let accept!: () => void;
+    const post = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          accept = () => resolve(new Response(null, { status: 202 }));
+        }),
+    );
+    vi.stubGlobal("fetch", (_url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? post()
+        : Promise.resolve(Response.json({ documents: [doc()] })),
+    );
+    renderWorkspace({ documents: [doc(failed)] });
+    const retry = screen.getByRole("button", { name: "Retry" });
+    const row = retry.closest("li");
+
+    await userEvent.click(retry);
+    await userEvent.click(retry);
+    expect(post).toHaveBeenCalledOnce();
+    // Not `disabled`: a browser takes the focus off such a button, jsdom does not.
+    expect(retry).toBeEnabled();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    act(() => accept());
+
+    await waitFor(() => expect(retry).not.toBeInTheDocument());
+    expect(row).toHaveFocus();
+  });
+
+  it("stays with a reader who has clicked into text since a retry", async () => {
+    vi.stubGlobal("fetch", (_url: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === "POST"
+          ? new Response(null, { status: 202 })
+          : Response.json({ documents: [doc(), twin] }),
+      ),
+    );
+    renderWorkspace({
+      documents: [doc({ status: "failed", canRetry: true }), twin],
+    });
+    const retry = screen.getByRole("button", { name: "Retry" });
+
+    fireEvent.click(retry);
+    retry.blur();
+
+    await waitFor(() => expect(retry).not.toBeInTheDocument());
     expect(document.body).toHaveFocus();
   });
 

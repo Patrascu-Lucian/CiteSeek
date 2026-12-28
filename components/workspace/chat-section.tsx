@@ -7,6 +7,7 @@ import { ChatPanel } from "@/components/chat/chat-panel";
 import type { ChatUIMessage } from "@/lib/ai/types";
 import type { CapCopy } from "@/lib/limits/caps";
 
+import { usePanelKey } from "./use-panel-key";
 import { useRefreshOnLeaving } from "./use-refresh-on-leaving";
 import { useWorkspaceShell } from "./workspace-shell-context";
 
@@ -39,8 +40,13 @@ export function ChatSection({
     isGone,
   } = useWorkspaceShell();
 
+  const { key, onAsk, onStored } = usePanelKey(activeChatId, initialMessages);
+
   // Reaches the layout too, which is what keeps the conversation list current.
-  const refreshFromServer = useCallback(() => router.refresh(), [router]);
+  const refreshFromServer = useCallback(() => {
+    onStored();
+    router.refresh();
+  }, [onStored, router]);
   const refreshOnLeaving = useRefreshOnLeaving();
 
   return (
@@ -56,9 +62,7 @@ export function ChatSection({
       </h2>
 
       <ChatPanel
-        // Keyed, not synced: `useChat` seeds from `initialMessages` once, so
-        // deleting the last conversation left its messages on screen.
-        key={activeChatId ?? "none"}
+        key={key}
         workspaceId={workspaceId}
         chatId={activeChatId}
         hasReadyDocuments={hasReadyDocuments}
@@ -73,6 +77,7 @@ export function ChatSection({
         canUpload={canWrite}
         canDelete={canWrite && signedIn}
         documents={readyFilenames}
+        onAsk={onAsk}
         // A guest's turns are never written down, so nothing goes stale.
         onTurnComplete={signedIn ? refreshFromServer : undefined}
         onTurnCutShort={signedIn ? refreshOnLeaving : undefined}

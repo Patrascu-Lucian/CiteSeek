@@ -1,5 +1,7 @@
+import type { Page } from "@playwright/test";
+
 import { SLOW_STREAM_PORT } from "./ports";
-import { expect, test } from "./signed-in";
+import { type SignedIn, expect, test } from "./signed-in";
 
 /** The chat route stores a conversation before its first answer. A refresh after
  * a failed one opened that empty conversation, and the question was gone. */
@@ -31,6 +33,45 @@ test("a first answer that fails keeps its question, and the retry", async ({
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
 });
 
+/** A workspace of one document, on the slow server: on the other one an answer is
+ * finished before anybody could act on it. */
+async function askOnSlowServer(
+  page: Page,
+  { sql, workspaceId }: SignedIn,
+  question: string,
+) {
+  const origin = `http://localhost:${String(SLOW_STREAM_PORT)}`;
+  const stored = async () => {
+    const [row] = await sql<{ documents: number; messages: number }[]>`
+      select
+        (select count(*)::int from documents
+          where workspace_id = ${workspaceId} and status = 'ready') as documents,
+        (select count(*)::int from messages join chats on chats.id = chat_id
+          where workspace_id = ${workspaceId}) as messages`;
+    return row;
+  };
+
+  await page.request.post(`${origin}/api/w/${workspaceId}/documents`, {
+    multipart: {
+      file: {
+        name: "leave.md",
+        mimeType: "text/markdown",
+        buffer: Buffer.from("Annual leave is twenty-eight days."),
+      },
+    },
+  });
+  await expect.poll(stored).toEqual({ documents: 1, messages: 0 });
+
+  await page.goto(`${origin}/w/${workspaceId}`);
+  const box = page.getByRole("textbox", { name: /ask a question/i });
+  await expect(box).toBeEditable();
+  await box.fill(question);
+  await box.press("Enter");
+  await expect(page.locator("[data-answer-prose]")).toBeVisible();
+
+  return { box, stored, chat: page.getByRole("region", { name: "Ask" }) };
+}
+
 /** The route goes on with an answer nobody is reading, and stores it. Back used to
  * show the conversation as it was before the question. */
 for (const ending of ["left", "stopped, then left,"]) {
@@ -38,37 +79,8 @@ for (const ending of ["left", "stopped, then left,"]) {
     page,
     signedIn,
   }) => {
-    const { sql, workspaceId } = signedIn;
-    // The slow server: on the other one, the answer is finished before anybody
-    // could leave it.
-    const origin = `http://localhost:${String(SLOW_STREAM_PORT)}`;
-    const stored = async () => {
-      const [row] = await sql<{ documents: number; messages: number }[]>`
-        select
-          (select count(*)::int from documents
-            where workspace_id = ${workspaceId} and status = 'ready') as documents,
-          (select count(*)::int from messages join chats on chats.id = chat_id
-            where workspace_id = ${workspaceId}) as messages`;
-      return row;
-    };
-
-    await page.request.post(`${origin}/api/w/${workspaceId}/documents`, {
-      multipart: {
-        file: {
-          name: "leave.md",
-          mimeType: "text/markdown",
-          buffer: Buffer.from("Annual leave is twenty-eight days."),
-        },
-      },
-    });
-    await expect.poll(stored).toEqual({ documents: 1, messages: 0 });
-
-    await page.goto(`${origin}/w/${workspaceId}`);
-    const question = page.getByRole("textbox", { name: /ask a question/i });
-    await expect(question).toBeEditable();
-    await question.fill("How much annual leave?");
-    await question.press("Enter");
-    await expect(page.locator("[data-answer-prose]")).toBeVisible();
+    const question = "How much annual leave?";
+    const { stored, chat } = await askOnSlowServer(page, signedIn, question);
     const stop = page.getByRole("button", { name: /^stop the answer$/i });
     if (ending === "left") await expect(stop).toBeVisible();
     else await stop.click();
@@ -78,10 +90,32 @@ for (const ending of ["left", "stopped, then left,"]) {
     await expect.poll(stored).toEqual({ documents: 1, messages: 2 });
     await page.goBack();
 
-    const chat = page.getByRole("region", { name: "Ask" });
-    await expect(chat.getByText("How much annual leave?")).toBeVisible();
+    await expect(chat.getByText(question)).toBeVisible();
     await expect(
       chat.getByRole("button", { name: /^Citation 1/ }),
     ).toBeVisible();
   });
 }
+
+/** Only then does the page learn that it has a conversation. */
+test("the end of a first answer leaves the next question alone", async ({
+  page,
+  signedIn,
+}) => {
+  const first = "How much annual leave?";
+  const next = "Is annual leave paid?";
+  const { box, chat } = await askOnSlowServer(page, signedIn, first);
+  await box.pressSequentially(next);
+
+  // The refresh has arrived once the list names the conversation.
+  await expect(page.getByRole("link", { name: first })).toBeVisible();
+  await expect(box).toHaveValue(next);
+  await expect(box).toBeFocused();
+
+  await box.press("Enter");
+  await expect(chat.getByRole("button", { name: /^Citation 1/ })).toHaveCount(
+    2,
+  );
+  await expect(chat.getByText(first)).toBeVisible();
+  await expect(chat.getByText(next)).toBeVisible();
+});
