@@ -1,12 +1,14 @@
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { type MessageCitation, chats, messages } from "@/lib/db/schema";
 import {
+  blocked,
   cleanupTestRows,
   createTestClient,
   createTestUser,
   createTestWorkspace,
+  overlap,
 } from "@/lib/db/test-helpers";
 import {
   createQueuedDocument,
@@ -843,40 +845,6 @@ describe("an answer whose document is deleted", () => {
       { ...foreign, quote: "" },
     ]);
   });
-
-  /** Resolves once this many connections wait for a lock. */
-  async function blocked(count: number) {
-    const { client: observer } = createTestClient();
-    await vi
-      .waitFor(
-        async () => {
-          const [row] = await observer<{ total: number }[]>`
-            select count(*)::int as total from pg_stat_activity
-            where datname = current_database() and wait_event_type = 'Lock'`;
-          expect(row!.total).toBe(count);
-        },
-        { timeout: 10_000, interval: 20 },
-      )
-      .finally(() => observer.end());
-  }
-
-  /** Two writes that overlap for certain: each runs on a connection of its own
-   * until the table lock stops it, with the row locks it took on the way. */
-  async function overlap<A, B>(
-    first: () => Promise<A>,
-    second: () => Promise<B>,
-  ) {
-    return client
-      .begin(async (sql) => {
-        await sql`lock table messages in share mode`;
-        const one = first();
-        await blocked(1);
-        const two = second();
-        await blocked(2);
-        return { one, two };
-      })
-      .then(({ one, two }) => Promise.all([one, two]));
-  }
 
   async function savingAnAnswer(label: string) {
     const { workspace, user, chat } = await scenario(label);

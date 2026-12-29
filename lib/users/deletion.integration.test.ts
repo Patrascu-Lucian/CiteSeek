@@ -1,14 +1,20 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { createChatUnless, getOrCreateChat } from "@/lib/chats/queries";
 import { usageEvents, users, verificationTokens } from "@/lib/db/schema";
 import {
+  PG_ERROR,
   cleanupTestRows,
   clearUsageEvents,
   clearVerificationTokens,
   createTestClient,
   createTestUser,
+  createTestWorkspace,
+  failureOf,
+  overlap,
 } from "@/lib/db/test-helpers";
+import { createQueuedDocument, insertChunks } from "@/lib/documents/queries";
 
 import { deleteUserAccount } from "./deletion";
 
@@ -144,5 +150,82 @@ describe("deleteUserAccount and the sign-in tokens", () => {
     const user = await createTestUser(db);
 
     expect(await deleteUserAccount(user.id)).toBe(true);
+  });
+});
+
+describe("deleteUserAccount and a write that overlaps it", () => {
+  async function account() {
+    const user = await createTestUser(db);
+    const workspace = await createTestWorkspace(db, { ownerId: user.id });
+    const document = await createQueuedDocument(workspace.id, {
+      filename: "handbook.md",
+      mimeType: "text/markdown",
+      sizeBytes: 9,
+    });
+
+    return {
+      userId: user.id,
+      workspaceId: workspace.id,
+      documentId: document.id,
+    };
+  }
+
+  type Account = Awaited<ReturnType<typeof account>>;
+
+  const WRITES: {
+    name: string;
+    table: string;
+    write: (mine: Account) => Promise<unknown>;
+  }[] = [
+    {
+      name: "New conversation",
+      table: "chats",
+      write: ({ workspaceId, userId }) =>
+        createChatUnless(workspaceId, userId, () => null),
+    },
+    {
+      name: "a first question",
+      table: "chats",
+      write: ({ workspaceId, userId }) => getOrCreateChat(workspaceId, userId),
+    },
+    {
+      name: "passages being saved",
+      table: "chunks",
+      write: ({ workspaceId, documentId }) =>
+        insertChunks(workspaceId, documentId, [
+          {
+            chunkIndex: 0,
+            content: "A passage",
+            charStart: 0,
+            charEnd: 9,
+            pageNumber: null,
+          },
+        ]),
+    },
+  ];
+
+  it.each(WRITES)("lets $name finish first", async ({ table, write }) => {
+    const mine = await account();
+
+    const [, deleted] = await overlap(
+      () => write(mine),
+      () => deleteUserAccount(mine.userId),
+      (sql) => sql`lock table ${sql(table)} in share mode`,
+    );
+
+    expect(deleted).toBe(true);
+  });
+
+  it.each(WRITES)("is not stopped by $name", async ({ write }) => {
+    const mine = await account();
+
+    const [deleted, refused] = await overlap(
+      () => deleteUserAccount(mine.userId),
+      () => failureOf(() => write(mine)),
+      (sql) => sql`select 1 from users where id = ${mine.userId} for update`,
+    );
+
+    expect(deleted).toBe(true);
+    expect(refused.code).toBe(PG_ERROR.foreignKeyViolation);
   });
 });

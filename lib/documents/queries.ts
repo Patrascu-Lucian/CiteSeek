@@ -351,10 +351,20 @@ export async function insertChunks(
   const document = await findDocumentInWorkspace(workspaceId, documentId);
   if (!document) return [];
 
-  return db
-    .insert(chunks)
-    .values(rows.map((row) => ({ ...row, documentId, workspaceId })))
-    .returning({ id: chunks.id, chunkIndex: chunks.chunkIndex });
+  return db.transaction(async (tx) => {
+    // Before the insert, whose foreign keys lock the document and then the workspace.
+    // An account's deletion goes the other way, and the two deadlock (ADR 068).
+    await tx
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .for("key share");
+
+    return tx
+      .insert(chunks)
+      .values(rows.map((row) => ({ ...row, documentId, workspaceId })))
+      .returning({ id: chunks.id, chunkIndex: chunks.chunkIndex });
+  });
 }
 
 /** What makes retry resume rather than restart: already-embedded chunks are

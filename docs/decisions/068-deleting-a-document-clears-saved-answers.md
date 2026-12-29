@@ -45,6 +45,9 @@ An integration test covers each place that needs it:
 - The check that fails stuck uploads is the exception. It locks documents of every workspace in no
   order, so it skips one that is held and takes it the next time: it waits for nobody.
 
+↳ **Amended, 29 December 2026:** the workspace comes before them all, and the user after. The end of
+this record says why.
+
 Migration 0014 does the same for documents deleted before this release, and it has to run twice:
 
 1. **Before the deploy**, with `pnpm db:migrate`, as every migration.
@@ -68,3 +71,38 @@ Migration 0014 does the same for documents deleted before this release, and it h
   the privacy page already names.
 - A delete now rewrites every saved answer that used the document. The plan's caps bound that: three
   conversations of forty messages. With 63 such answers in a table of 60,000 messages it took 8 ms.
+
+## Amendment, 29 December 2026: the workspace first, and the user last
+
+Deleting an account deadlocked with a conversation created at the same moment. The conversation
+locks its workspace and then its user. The deletion went the other way, through its cascade, and
+Postgres ended one of the two.
+
+So the deletion now locks its workspaces `for update` before anything else, and two inserts ask for
+their workspace first too. They used to leave the order to their foreign keys. Postgres checks those
+by the names of the triggers behind them, which end in a number given when the key is created:
+
+- Saving a document's passages locked the document and then the workspace.
+- A workspace's first question locked the workspace and then the user, which is the right order. But
+  a dump creates the keys in the order of their own names, so on a restored database it was the user
+  and then the workspace. There the new deletion lost 278 of 848 races, until the question asked for
+  its workspace itself.
+
+Two smaller changes were not enough. Each was tried by racing deletions against four uploads that
+began within 14 ms of the deletion and saved their passages immediately, which is harsher than the
+app allows. The old order lost 205 of 208:
+
+- Locking the workspaces after the documents lost 206 of 208. A document uploaded after the others
+  were locked is reached by the cascade, after its workspace.
+- A weaker lock at the start, `for no key update`, with the inserts left alone, lost 21 of 256. It
+  lets a foreign key's lock through, except one already in the queue for the row, behind another
+  upload. A first question still deadlocked with it too.
+
+With the workspace first, the deletion lost none of 2,560 such races, and none of 9,874 against other
+writes in a workspace, a restored database included.
+
+What is left is older than this change: deleting a document, or its account, while its embeddings
+are being stored, and in theory the hourly clean-ups. The backlog has both.
+
+The deletion still reaches the conversations after the user, through the cascade. So nothing that
+holds a conversation may go on to ask for the user.

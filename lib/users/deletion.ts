@@ -15,6 +15,15 @@ import {
  * they only go first for the order of their locks. */
 export async function deleteUserAccount(userId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
+    // A new conversation locks its workspace and then its user, and the cascade goes
+    // the other way. So the workspaces come first, as they do everywhere (ADR 068).
+    await tx
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.ownerId, userId))
+      .orderBy(workspaces.id)
+      .for("update");
+
     await tx.delete(usageEvents).where(eq(usageEvents.actorId, userId));
 
     // The cascade reaches a chat before its documents. Saving an answer locks the
