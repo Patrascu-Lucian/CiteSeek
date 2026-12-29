@@ -4372,8 +4372,15 @@ the account (found 29 December 2026, by the review of the fix above). Each batch
 it can lock the passages in another order than the cascade does. With batches back to back, 16 of 440
 deletes of a document and 35 of 455 of an account ended in a deadlock. With a model to wait for
 between batches it should be rarer. With the document locked `for key share` before the `UPDATE`, as
-an answer does it, none of 550 did. The hourly clean-ups of old usage records and of expired sign-in
-links can meet an account's delete the same way, in theory.
+an answer does it, none of 550 did.
+
+↳ **Done, 29 December 2026:** each batch now locks its document first (ADR 068).
+
+**The hourly clean-ups can deadlock with an account's delete, in theory** (found 29 December 2026, by
+the same review). Old usage records and expired sign-in links go in one `DELETE` each, and the
+account's delete removes some of the same rows with its own. Two such statements can lock the rows in
+different orders. It takes an account deleted during a clean-up, with two or more rows that expired
+since the last one.
 
 **Focus cannot be seen in Windows contrast themes** on the header's links, the theme buttons, the
 upload area and a document's row. It is drawn as a shadow, with `outline-none`, and forced colors
