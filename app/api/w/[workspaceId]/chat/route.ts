@@ -30,6 +30,7 @@ import {
   countChats,
   resolveChatForTurn,
 } from "@/lib/chats/queries";
+import { sqlStateOf } from "@/lib/db/sql-state";
 import { isUuid } from "@/lib/db/uuid";
 import { capRefusalBody, decideCap } from "@/lib/limits/caps";
 import { resolvePlanLimits } from "@/lib/limits/config";
@@ -185,14 +186,17 @@ export async function POST(
    * branch leaves repeated nonsense uncounted. */
   await meter("embedding", first.tokens);
 
+  /** False when the turn was lost. A guest's is never stored, which loses nothing. */
   async function persist(
     answer: string,
     citations: ChatSource[],
     refusalReason: RefusalReason | null = null,
-  ) {
-    if (!chatId) return;
+  ): Promise<boolean> {
+    if (!chatId) return true;
 
-    await appendMessages(scope, actorId, chatId, [
+    // Never rethrown: Next prints a failed insert with the question in it, and the
+    // SDK drops what `onFinish` throws, metering included.
+    const failure = await appendMessages(scope, actorId, chatId, [
       { role: "user", content: asked, id: questionId ?? undefined },
       {
         role: "assistant",
@@ -201,7 +205,15 @@ export async function POST(
         refusalReason,
         rewrittenQuestion: searchedFor,
       },
-    ]);
+    ]).then(
+      (stored) => (stored === 0 ? "it is gone" : null),
+      (error: unknown) => `code ${sqlStateOf(error) ?? "unknown"}`,
+    );
+
+    if (failure === null) return true;
+
+    console.error(`Turn not saved in conversation ${chatId}: ${failure}.`);
+    return false;
   }
 
   // The relevance floor. No passages means no answer is generated, so there is
@@ -244,7 +256,17 @@ export async function POST(
       // Persisted like any other turn — dropping it on reload would make the
       // transcript a lie. The reason rides along so the panel is rebuilt rather
       // than inferred from text that could be reworded.
-      await persist(REFUSAL_REPLIES[reason], [], reason);
+      const saved = await persist(REFUSAL_REPLIES[reason], [], reason);
+
+      // Not sent as a finished turn: the page refreshes after one, and a first
+      // question that was not stored would leave it, with nothing to retry.
+      if (!saved) {
+        return NextResponse.json(
+          { error: "The turn could not be saved." },
+          { status: 500 },
+        );
+      }
+
       return createUIMessageStreamResponse({ stream: refusalStream(reason) });
     }
   }

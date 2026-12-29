@@ -5297,3 +5297,22 @@ four, failing on the code-point version.
 
 - **Lesson**: **when a bug has a shape, look for the shape before closing it.** Going through the
   rest of the app for this one turned up more than ten older places, now in the backlog.
+
+## The promise about logs, and the error that quotes its parameters, 29 December 2026
+
+- **Issue**: a refused question is saved by the route itself, so when that save failed the error left
+  the route and Next printed it. Drizzle writes a failed query's parameters into its message, and the
+  question was one of them, under a privacy page that says questions are never logged. An answer is
+  saved in the SDK's `onFinish`, which drops an error without a word: the answer was gone after a
+  reload, and its tokens were never counted. A question holding a NUL character did either, every
+  time.
+
+- **Fix**: the save no longer throws. It logs the conversation's id and Postgres's code, and the
+  tokens are counted either way. My first version also sent a refusal that was not saved as if it had
+  been, which looked kinder than an error. But the page refreshes after a finished turn, so in a
+  browser a conversation's first question left the screen 0.2 seconds after its reply, with nothing
+  to retry. An unsaved refusal is an error again, as it was before.
+
+- **Lesson**: **an error is data from wherever it was thrown.** Nothing in the route logs a question.
+  The query builder does, in a message meant for a developer. And an error that can be retried is
+  kinder than a reply that does not last.
