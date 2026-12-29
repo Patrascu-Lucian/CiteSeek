@@ -4113,6 +4113,9 @@ throttle, which spends money per send. Truncating IPv6 to its /64 before hashing
 reason. One way `appendMessages` fails is its own race: two turns finishing together on one
 conversation compute the same position. Record usage first, and take the position inside the insert.
 
+↳ **Done:** 1.16.6 reads the position under a lock, and since 29 December 2026 a failed save no
+longer throws, so the meter runs.
+
 **Copy (low).** "1 passages · 1 pages" has no singular; the per-caller limit says "the demo" inside a
 reader's own workspace; the usage page writes "211 of 500k", one figure exact and one rounded.
 
@@ -4333,10 +4336,17 @@ and Next prints the failed insert with its parameters, while the privacy page sa
 bodies are never written to logs. 1.16.6 removed the usual cause, two turns saved at once. Deleting
 the conversation while the question is on its way still does it.
 
+↳ **Done, 29 December 2026:** a turn that cannot be saved is logged once, with the conversation's id
+and Postgres's code. The reader of a refusal still gets an error, with Retry.
+
 **An answer that cannot be saved disappears without a trace.** The AI SDK swallows an error thrown
 in the route's `onFinish`: the reader sees a finished answer that is gone after a reload, and the
 log says nothing. Deleting a conversation while its answer streams does it. Log the failure, with
 ids and never the text.
+
+↳ **Half done, 29 December 2026:** it is logged, and its tokens are counted. The reader is still not
+told, and a conversation's first answer leaves the page as soon as it ends, because the page takes a
+finished stream for a saved turn. The stream would have to carry the news.
 
 **An edit reaches what was asked after it.** If a newer question is stored before the edit is
 confirmed, the server deletes it with the rest, and the page shows it until a reload. Editing an

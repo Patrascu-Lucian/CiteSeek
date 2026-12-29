@@ -909,6 +909,81 @@ describe("a reader who closes the tab mid-answer", () => {
   });
 });
 
+describe("a turn that cannot be saved", () => {
+  /** Postgres refuses it in text, and nothing before the save does. */
+  const NUL = "\u0000";
+
+  async function askUnsaved(
+    question: string,
+    whileStreaming?: (chatId: string) => unknown,
+  ) {
+    const user = await createTestUser(db);
+    const workspace = await createTestWorkspace(db, { ownerId: user.id });
+    await seedPassage(workspace.id, PASSAGE);
+    currentActor.value = asUser(user.id);
+    const chat = await getOrCreateChat(workspace.id, user.id);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const response = await postChat(workspace.id, question);
+      await whileStreaming?.(chat.id);
+      const text = textOf(await readStream(response));
+      const metered = await db
+        .select({ kind: usageEvents.kind })
+        .from(usageEvents)
+        .where(eq(usageEvents.workspaceId, workspace.id));
+
+      return {
+        status: response.status,
+        text,
+        kinds: metered.map(({ kind }) => kind).sort(),
+        logged: error.mock.calls,
+        chatId: chat.id,
+      };
+    } finally {
+      error.mockRestore();
+    }
+  }
+
+  it.each([
+    [
+      "an answer already sent",
+      PASSAGE + NUL,
+      { status: 200, text: FAKE_ANSWER, kinds: ["chat", "embedding"] },
+    ],
+    [
+      "a refusal, which fails",
+      `What is the capital of France?${NUL}`,
+      { status: 500, text: "", kinds: ["embedding"] },
+    ],
+  ])(
+    "meters %s, and logs an id and a code but no text",
+    async (_, question, expected) => {
+      const { logged, chatId, ...turn } = await askUnsaved(question);
+
+      expect(turn).toEqual(expected);
+      expect(logged).toEqual([
+        [`Turn not saved in conversation ${chatId}: code 22021.`],
+      ]);
+    },
+  );
+
+  it("says so when its conversation was deleted meanwhile", async () => {
+    chatChunkDelayMs.value = 20;
+    try {
+      const { logged, chatId } = await askUnsaved(PASSAGE, (id) =>
+        db.delete(chats).where(eq(chats.id, id)),
+      );
+
+      expect(logged).toEqual([
+        [`Turn not saved in conversation ${chatId}: it is gone.`],
+      ]);
+    } finally {
+      chatChunkDelayMs.value = 0;
+    }
+  });
+});
+
 describe("a chatId that is not a uuid", () => {
   // The fallback `resolveChatForTurn` promises was unreachable for an id
   // Postgres cannot cast — it threw before the fallback ran.

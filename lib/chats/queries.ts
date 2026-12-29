@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { sqlStateOf } from "@/lib/db/sql-state";
 import { isUuid } from "@/lib/db/uuid";
 import {
   type MessageCitation,
@@ -422,24 +423,6 @@ async function removeFromTurn(
   });
 }
 
-/** Postgres 23505, which Drizzle wraps — the code is on the cause, not on the
- * error it throws. Narrowed rather than caught broadly: an insert that failed
- * for any other reason has to keep failing. */
-function isUniqueViolation(error: unknown): boolean {
-  for (let at: unknown = error; at; at = (at as { cause?: unknown }).cause) {
-    if (
-      typeof at === "object" &&
-      at !== null &&
-      "code" in at &&
-      at.code === "23505"
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
 export type NewChatMessage = {
   role: "user" | "assistant";
   content: string;
@@ -546,7 +529,9 @@ export async function appendMessages(
   // costs this turn its name; losing the turn would cost the reader an answer
   // they watched arrive.
   const inserted = await insert(true).catch((error: unknown) => {
-    if (!isUniqueViolation(error)) throw error;
+    // A unique violation only: an insert that failed for any other reason has to
+    // keep failing.
+    if (sqlStateOf(error) !== "23505") throw error;
 
     return insert(false);
   });
