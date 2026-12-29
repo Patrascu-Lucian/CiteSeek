@@ -14,6 +14,8 @@ export function questionFrom(
       .filter((part) => part.type === "text")
       .map((part) => part.text)
       .join(" ")
+      // `trim` keeps a NUL, so a question of nothing else would still be asked.
+      .replace(/\0/g, "")
       .trim();
 
     return text.length > 0 ? text : null;

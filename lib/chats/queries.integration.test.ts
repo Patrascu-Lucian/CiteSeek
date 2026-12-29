@@ -183,6 +183,35 @@ describe("appendMessages", () => {
   });
 });
 
+describe("a turn holding NUL characters, which Postgres refuses", () => {
+  it("is stored without them, whoever wrote them", async () => {
+    const { user, workspace, chat } = await scenario("append-nul");
+
+    await appendMessages(workspace.id, user.id, chat.id, [
+      { role: "user", content: "How much\0 leave?" },
+      {
+        role: "assistant",
+        content: "28\0 days.",
+        rewrittenQuestion: "How much annual\0 leave?",
+      },
+    ]);
+
+    const stored = await listChatMessages(workspace.id, user.id, chat.id);
+    expect(
+      stored.map(({ content, rewrittenQuestion }) => [
+        content,
+        rewrittenQuestion,
+      ]),
+    ).toEqual([
+      ["How much leave?", null],
+      ["28 days.", "How much annual leave?"],
+    ]);
+
+    const [summary] = await listChats(workspace.id, user.id);
+    expect(summary!.title).toBe("How much leave?");
+  });
+});
+
 describe("listChatMessages", () => {
   it("cannot read another user's conversation", async () => {
     const mine = await scenario("read-mine");
@@ -425,6 +454,15 @@ describe("renameChat", () => {
 
     const [summary] = await listChats(workspace.id, user.id);
     expect(summary!.title!.length).toBe(MAX_TITLE_LENGTH);
+  });
+
+  it("keeps a title without its NUL characters, which Postgres refuses", async () => {
+    const { user, workspace, chat } = await scenario("rename-nul");
+
+    await renameChat(workspace.id, user.id, chat.id, "Expenses \0 policy");
+
+    const [summary] = await listChats(workspace.id, user.id);
+    expect(summary!.title).toBe("Expenses policy");
   });
 
   it("refuses to rename another user's conversation", async () => {

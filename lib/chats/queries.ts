@@ -29,6 +29,10 @@ import { MAX_TITLE_LENGTH, titleFromQuestion } from "./titles";
 // pull the database in with it.
 export { MAX_TITLE_LENGTH, titleFromQuestion };
 
+/** Postgres refuses it in `text`, so one in a question, or in what the model
+ * wrote, would lose the whole turn. */
+const NUL = /\0/g;
+
 /** Two scopes, not one: a workspace can be shared, so `workspaceId` alone would
  * let one reader load another's conversation. Signed-in users only (ADR 013). */
 
@@ -295,7 +299,7 @@ export async function renameChat(
 ): Promise<boolean> {
   if (!isUuid(chatId)) return false;
 
-  const trimmed = title.replace(/\s+/g, " ").trim();
+  const trimmed = title.replace(NUL, "").replace(/\s+/g, " ").trim();
 
   const updated = await db
     .update(chats)
@@ -444,9 +448,15 @@ export async function appendMessages(
   workspaceId: string,
   userId: string,
   chatId: string,
-  rows: readonly NewChatMessage[],
+  turn: readonly NewChatMessage[],
 ): Promise<number> {
-  if (rows.length === 0) return 0;
+  if (turn.length === 0) return 0;
+
+  const rows = turn.map((row) => ({
+    ...row,
+    content: row.content.replace(NUL, ""),
+    rewrittenQuestion: row.rewrittenQuestion?.replace(NUL, ""),
+  }));
 
   const [owned] = await db
     .select({ id: chats.id, title: chats.title })

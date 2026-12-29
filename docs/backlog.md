@@ -4382,3 +4382,6 @@ workspace's does.
 **Two tests are weaker than they look.** "lets three documents be deleted at once" notices a
 missing lock in about half of its runs. "survives the stream ending" fails if its selection is made
 at the instant React commits an update, which a reader can meet too.
+
+**A file name holding a NUL character makes its upload answer 500**, and the log prints the name.
+File systems do not allow one, so only a hand-made request can send it.

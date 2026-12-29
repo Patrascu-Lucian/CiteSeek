@@ -24,6 +24,7 @@ import {
   type EmbeddingModelId,
   chats,
   documents,
+  messages,
   usageEvents,
 } from "@/lib/db/schema";
 import { PRODUCTION_USAGE_LIMITS } from "@/lib/usage/config";
@@ -910,9 +911,6 @@ describe("a reader who closes the tab mid-answer", () => {
 });
 
 describe("a turn that cannot be saved", () => {
-  /** Postgres refuses it in text, and nothing before the save does. */
-  const NUL = "\u0000";
-
   async function askUnsaved(
     question: string,
     whileStreaming?: (chatId: string) => unknown,
@@ -922,6 +920,13 @@ describe("a turn that cannot be saved", () => {
     await seedPassage(workspace.id, PASSAGE);
     currentActor.value = asUser(user.id);
     const chat = await getOrCreateChat(workspace.id, user.id);
+    // The last position its column can hold, so Postgres refuses the next one.
+    await db.insert(messages).values({
+      chatId: chat.id,
+      position: 2 ** 31 - 1,
+      role: "assistant",
+      content: "",
+    });
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
@@ -948,12 +953,12 @@ describe("a turn that cannot be saved", () => {
   it.each([
     [
       "an answer already sent",
-      PASSAGE + NUL,
+      PASSAGE,
       { status: 200, text: FAKE_ANSWER, kinds: ["chat", "embedding"] },
     ],
     [
       "a refusal, which fails",
-      `What is the capital of France?${NUL}`,
+      "What is the capital of France?",
       { status: 500, text: "", kinds: ["embedding"] },
     ],
   ])(
@@ -963,7 +968,7 @@ describe("a turn that cannot be saved", () => {
 
       expect(turn).toEqual(expected);
       expect(logged).toEqual([
-        [`Turn not saved in conversation ${chatId}: code 22021.`],
+        [`Turn not saved in conversation ${chatId}: code 22003.`],
       ]);
     },
   );

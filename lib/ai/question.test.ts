@@ -52,6 +52,13 @@ describe("questionFrom", () => {
     expect(questionFrom([user("   ")])).toBeNull();
   });
 
+  it("drops NUL characters, and a question of nothing else", () => {
+    expect(questionFrom([user("\0 How much\0 leave?")])).toBe(
+      "How much leave?",
+    );
+    expect(questionFrom([user("\0 \0")])).toBeNull();
+  });
+
   it("returns null when nobody has asked anything", () => {
     expect(questionFrom([])).toBeNull();
     expect(questionFrom([assistant("unprompted")])).toBeNull();

@@ -5318,3 +5318,17 @@ four, failing on the code-point version.
 - **Lesson**: **an error is data from wherever it was thrown.** Nothing in the route logs a question.
   The query builder does, in a message meant for a developer. And an error that can be retried is
   kinder than a reply that does not last.
+
+## The character that could come back with the answer, 29 December 2026
+
+- **Issue**: Postgres refuses a NUL character in text, and a question can hold one. The first version
+  removed it where the question is read, and stopped there. But the model is sent the question as it
+  was typed, and the rewrite is told to repeat one that already stands alone. Question, answer and
+  rewrite are saved by one insert, so a NUL coming back in either still lost the whole turn.
+
+- **Fix**: the function that saves a turn removes it from everything it writes, whoever wrote it. The
+  tests of a failed save had used a NUL to make Postgres refuse, and needed another reason: a
+  conversation with no position left, not a mock, because what they check is what a real error says.
+
+- **Lesson**: **clean a value where the rule about it lives.** The rule is the database's, so it
+  belongs in the function that writes. Cleaning one source says nothing about the next one.
