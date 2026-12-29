@@ -401,31 +401,44 @@ export async function setChunkEmbeddings(
 ): Promise<number> {
   if (updates.length === 0) return 0;
 
-  const document = await findDocumentInWorkspace(workspaceId, documentId);
-  if (!document) return 0;
-
   // One statement, not one per chunk: the cost was a round trip each, so 600 for
-  // a document at the ceiling. 32 chunks 1062 ms → 71 ms — measured from a laptop
-  // 31.6 ms from Neon, where a colocated function pays ~1-2 ms.
+  // a document at the ceiling.
   const rows = updates.map(
     (update) =>
       sql`(${update.id}::uuid, ${JSON.stringify(update.embedding)}::vector)`,
   );
 
-  // A foreign id joins on `v.id` and then fails `document_id`, so it is dropped
-  // by the join rather than by a set built from a preceding SELECT. `workspace_id`
-  // is deliberately not the predicate here: it is denormalized (ADR 026) and can
-  // drift, so the workspace check above stays on `documents`.
-  const written = await db.execute(sql`
-    UPDATE ${chunks}
-    SET ${sql.identifier("embedding")} = v.embedding,
-      ${sql.identifier("embedding_model")} = ${model}
-    FROM (VALUES ${sql.join(rows, sql`, `)}) AS v(id, embedding)
-    WHERE ${chunks.id} = v.id AND ${chunks.documentId} = ${documentId}
-    RETURNING ${chunks.id}
-  `);
+  return db.transaction(async (tx) => {
+    // The document first, as a delete does. The two can take its chunks in
+    // different orders, and deadlock (ADR 068).
+    const [document] = await tx
+      .select({ id: documents.id })
+      .from(documents)
+      .where(
+        and(
+          eq(documents.id, documentId),
+          eq(documents.workspaceId, workspaceId),
+        ),
+      )
+      .for("key share");
 
-  return written.length;
+    if (!document) return 0;
+
+    // A foreign id joins on `v.id` and then fails `document_id`, so it is dropped
+    // by the join rather than by a set built from a preceding SELECT. `workspace_id`
+    // is deliberately not the predicate here: it is denormalized (ADR 026) and can
+    // drift, so the workspace check above stays on `documents`.
+    const written = await tx.execute(sql`
+      UPDATE ${chunks}
+      SET ${sql.identifier("embedding")} = v.embedding,
+        ${sql.identifier("embedding_model")} = ${model}
+      FROM (VALUES ${sql.join(rows, sql`, `)}) AS v(id, embedding)
+      WHERE ${chunks.id} = v.id AND ${chunks.documentId} = ${documentId}
+      RETURNING ${chunks.id}
+    `);
+
+    return written.length;
+  });
 }
 
 /** Embedded chunks per model, `null` for a vector stored before its model was. A

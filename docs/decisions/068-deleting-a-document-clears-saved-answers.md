@@ -101,8 +101,14 @@ app allows. The old order lost 205 of 208:
 With the workspace first, the deletion lost none of 2,560 such races, and none of 9,874 against other
 writes in a workspace, a restored database included.
 
-What is left is older than this change: deleting a document, or its account, while its embeddings
-are being stored, and in theory the hourly clean-ups. The backlog has both.
+One write was left, older than this change: storing a batch of embeddings while its document, or the
+account, is deleted. It is one `UPDATE`, and the order it takes the passages in depends on the query
+plan, as it does for the cascade of the delete. With no model to wait for between batches, 16 of 440
+deletes of a document and 35 of 455 of an account ended in a deadlock. So a batch now locks its
+document first. None of 550 did then, nor any of 635 with the passages stored in shuffled order.
+It costs two more round trips a batch, beside a call to the model.
+
+What is left, in theory, is the hourly clean-ups. They are in the backlog.
 
 The deletion still reaches the conversations after the user, through the cascade. So nothing that
 holds a conversation may go on to ask for the user.

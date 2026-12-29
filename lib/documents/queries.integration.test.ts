@@ -8,11 +8,13 @@ import {
   documents,
   messages,
 } from "@/lib/db/schema";
+import { sqlStateOf } from "@/lib/db/sql-state";
 import {
   cleanupTestRows,
   createTestClient,
   createTestUser,
   createTestWorkspace,
+  overlap,
   unitVector,
 } from "@/lib/db/test-helpers";
 import {
@@ -635,6 +637,72 @@ describe("tenant isolation", () => {
     expect(written).toBe(1);
     expect(await listUnembeddedChunks(workspace.id, mine.id)).toHaveLength(0);
     expect(await listUnembeddedChunks(workspace.id, other.id)).toHaveLength(1);
+  });
+});
+
+describe("a batch of embeddings and a delete that overlaps it", () => {
+  async function seedBatch() {
+    const workspace = await createTestWorkspace(db);
+    const document = await seedDocument(workspace.id);
+    await insertChunks(workspace.id, document.id, [
+      CHUNK,
+      { ...CHUNK, chunkIndex: 1 },
+    ]);
+    const pending = await listUnembeddedChunks(workspace.id, document.id);
+
+    return {
+      document,
+      store: () =>
+        setChunkEmbeddings(
+          workspace.id,
+          document.id,
+          pending.map(({ id }, index) => ({
+            id,
+            embedding: unitVector(index),
+          })),
+          "fake",
+        ),
+      remove: () => deleteDocumentInWorkspace(workspace.id, document.id),
+    };
+  }
+
+  it("holds the document, so the delete waits there", async () => {
+    const { document, store, remove } = await seedBatch();
+
+    const [stored, refused] = await overlap(
+      store,
+      async () => {
+        // Not by the outcome: whether the two deadlock depends on the order in
+        // which their query plans take the chunks.
+        const refused = await db
+          .select({ id: documents.id })
+          .from(documents)
+          .where(eq(documents.id, document.id))
+          .for("update", { noWait: true })
+          .then(() => null, sqlStateOf);
+        await remove();
+        return refused;
+      },
+      (sql) => sql`lock table chunks in share mode`,
+    );
+
+    expect(refused).toBe("55P03");
+    expect(stored).toBe(2);
+  });
+
+  it("stores nothing when the delete came first", async () => {
+    const { document, store, remove } = await seedBatch();
+
+    const [removed, stored] = await overlap(
+      remove,
+      store,
+      // Stops the delete, but not a batch that goes straight to the chunks.
+      (sql) =>
+        sql`select 1 from chunks where document_id = ${document.id} for key share`,
+    );
+
+    expect(removed).toBe(true);
+    expect(stored).toBe(0);
   });
 });
 
