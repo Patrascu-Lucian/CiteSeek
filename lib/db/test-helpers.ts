@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import { eq, like } from "drizzle-orm";
 import postgres from "postgres";
+import { expect, vi } from "vitest";
 
 import * as schema from "./schema";
 import { usageEvents, users, verificationTokens, workspaces } from "./schema";
@@ -74,6 +75,52 @@ export async function failureOf(
     };
   }
   throw new Error("Expected the operation to fail, but it succeeded.");
+}
+
+/** Resolves once this many connections wait for a lock. */
+export async function blocked(count: number) {
+  const { client: observer } = createTestClient();
+  await vi
+    .waitFor(
+      async () => {
+        const [row] = await observer<{ total: number }[]>`
+          select count(*)::int as total from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`;
+        expect(row!.total).toBe(count);
+      },
+      { timeout: 10_000, interval: 20 },
+    )
+    .finally(() => observer.end());
+}
+
+/** Two writes that overlap for certain: each runs on a connection of its own until
+ * what `hold` locked, or the other write, stops it, with the row locks it took on
+ * the way. */
+export async function overlap<A, B>(
+  first: () => Promise<A>,
+  second: () => Promise<B>,
+  hold = (sql: postgres.TransactionSql): PromiseLike<unknown> =>
+    sql`lock table messages in share mode`,
+) {
+  const { client: holder } = createTestClient();
+  const writes: Promise<unknown>[] = [];
+  return holder
+    .begin(async (sql) => {
+      await hold(sql);
+      const one = first();
+      writes.push(one);
+      await blocked(1);
+      const two = second();
+      writes.push(two);
+      await blocked(2);
+      return { one, two };
+    })
+    .then(({ one, two }) => Promise.all([one, two]))
+    .finally(async () => {
+      // Or a failed test leaves them running into the next one's clean-up.
+      await Promise.allSettled(writes);
+      await holder.end();
+    });
 }
 
 /** A deterministic unit vector, so cosine distances are exactly predictable. */

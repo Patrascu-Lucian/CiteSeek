@@ -51,12 +51,22 @@ export async function getOrCreateChat(
 
   if (existing) return existing;
 
-  const [created] = await db
-    .insert(chats)
-    .values({ workspaceId, userId })
-    .returning({ id: chats.id });
+  return db.transaction(async (tx) => {
+    // Before the user, like an account's deletion (ADR 068). The insert's foreign
+    // keys do it in this order too, until the database is restored from a dump.
+    await tx
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .for("key share");
 
-  return created!;
+    const [created] = await tx
+      .insert(chats)
+      .values({ workspaceId, userId })
+      .returning({ id: chats.id });
+
+    return created!;
+  });
 }
 
 export type ChatMessage = {

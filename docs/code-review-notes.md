@@ -5332,3 +5332,27 @@ four, failing on the code-point version.
 
 - **Lesson**: **clean a value where the rule about it lives.** The rule is the database's, so it
   belongs in the function that writes. Cleaning one source says nothing about the next one.
+
+## The deadlock beside the one that was reported, 29 December 2026
+
+- **Issue**: deleting an account failed when a conversation was created in another tab at that
+  moment. One locked the workspace and then the user, the other the reverse. The planned fix locked
+  the workspaces just before the user, and its test passed. Raced against uploads whose passages
+  were being saved, it still lost 206 deletions of 208, where the old code lost 205. The cascade
+  reaches a document uploaded a moment too late after its workspace, and saving that document's
+  passages locked the document first. No line of ours said so: the insert's foreign keys did it. The
+  backlog even said that an upload does not do it.
+
+- **Fix**: one order for everybody, with the workspace first. The deletion locks its workspaces at
+  the start, and an insert that points at a workspace and at something else asks for the workspace
+  itself. My first version left the inserts alone and took a weaker lock that a foreign key passes
+  through. It still lost 21 of 256: one that had to queue for the row stays behind whoever is ahead
+  of it, whatever lock the row has. A review then went through every write on paper. It saw that a
+  restored dump turns a first question's foreign keys around, and expected the question to lose. In
+  a race the deletion did, 278 times of 848, so the question now asks for its workspace as well. The
+  review also found a pair older than this change, a delete while passages are being embedded. A
+  race confirmed that one, and it is in the backlog.
+
+- **Lesson**: **a test for the reported deadlock proves one pair.** List every write that takes one
+  of the same locks, the ones a foreign key takes included, and race them. A race that loses proves
+  that a pair is real, and shows who loses. One that loses nothing proves nothing.

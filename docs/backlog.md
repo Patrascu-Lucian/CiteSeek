@@ -4363,6 +4363,18 @@ the workspace and then the user, the other the reverse, and Postgres ends the de
 signs the reader out first, so they are signed out of an account that is still there. An upload does
 not do it.
 
+↳ **Done, 29 December 2026:** whatever locks a workspace now locks it before anything else, the
+delete included (ADR 068). A workspace's first question could do it too, and so did an upload, once
+its passages were being saved.
+
+**A delete can fail while a document's passages are being embedded**, whether of the document or of
+the account (found 29 December 2026, by the review of the fix above). Each batch is one `UPDATE`, and
+it can lock the passages in another order than the cascade does. With batches back to back, 16 of 440
+deletes of a document and 35 of 455 of an account ended in a deadlock. With a model to wait for
+between batches it should be rarer. With the document locked `for key share` before the `UPDATE`, as
+an answer does it, none of 550 did. The hourly clean-ups of old usage records and of expired sign-in
+links can meet an account's delete the same way, in theory.
+
 **Focus cannot be seen in Windows contrast themes** on the header's links, the theme buttons, the
 upload area and a document's row. It is drawn as a shadow, with `outline-none`, and forced colors
 drop shadows. Tailwind's `outline-hidden` keeps an outline there.
@@ -4384,4 +4396,5 @@ missing lock in about half of its runs. "survives the stream ending" fails if it
 at the instant React commits an update, which a reader can meet too.
 
 **A file name holding a NUL character makes its upload answer 500**, and the log prints the name.
-File systems do not allow one, so only a hand-made request can send it.
+File systems do not allow one, so only a hand-made request can send it. An upload overtaken by its
+own account's deletion ends the same way, because its workspace is gone.
