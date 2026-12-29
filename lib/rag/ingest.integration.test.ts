@@ -31,6 +31,7 @@ import {
   resumeEmbedding,
   sanitizeError,
 } from "./ingest";
+import { EmbeddingFailedError } from "./failure-reason";
 
 /**
  * The pipeline against a real database.
@@ -589,6 +590,19 @@ describe("sanitizeError", () => {
 
     expect(result.length).toBeLessThanOrEqual(500);
     expect(result.endsWith("…")).toBe(true);
+  });
+
+  it("keeps the document out of the error of a failed query", async () => {
+    const workspace = await createTestWorkspace(db);
+    const document = await queueDocument(workspace.id, "refused.md");
+
+    const refused = await updateDocument(workspace.id, document.id, {
+      contentText: "A private sentence\u0000",
+    }).catch((error: unknown) => error);
+
+    const sentence = "A database query failed: code 22021.";
+    expect(sanitizeError(refused)).toBe(sentence);
+    expect(sanitizeError(new EmbeddingFailedError(refused))).toBe(sentence);
   });
 
   it("handles values that are not Errors", () => {

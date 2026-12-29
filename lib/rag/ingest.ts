@@ -1,7 +1,10 @@
+import { DrizzleQueryError } from "drizzle-orm";
+
 import {
   embeddingModelFor,
   resolveEmbeddingsProvider,
 } from "@/lib/ai/provider";
+import { sqlStateOf } from "@/lib/db/sql-state";
 import {
   countChunks,
   insertChunks,
@@ -53,6 +56,12 @@ export type IngestOptions = {
 /** No `cause` chains or stack traces: a parser error can quote the bytes it choked
  * on, and those bytes are the user's document. */
 export function sanitizeError(error: unknown): string {
+  // Drizzle's message quotes every parameter, the document's text among them.
+  const query = error instanceof EmbeddingFailedError ? error.cause : error;
+  if (query instanceof DrizzleQueryError) {
+    return `A database query failed: code ${sqlStateOf(query) ?? "unknown"}.`;
+  }
+
   const raw =
     error instanceof Error
       ? error.message

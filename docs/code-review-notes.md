@@ -5311,7 +5311,9 @@ four, failing on the code-point version.
   tokens are counted either way. My first version also sent a refusal that was not saved as if it had
   been, which looked kinder than an error. But the page refreshes after a finished turn, so in a
   browser a conversation's first question left the screen 0.2 seconds after its reply, with nothing
-  to retry. An unsaved refusal is an error again, as it was before.
+  to retry. An unsaved refusal is an error again, as it was before. The same message had a second way
+  out: `documents.error` kept its first 500 characters, so a document whose text could not be stored
+  left the beginning of that text there. It keeps the code alone now.
 
 - **Lesson**: **an error is data from wherever it was thrown.** Nothing in the route logs a question.
   The query builder does, in a message meant for a developer. And an error that can be retried is
