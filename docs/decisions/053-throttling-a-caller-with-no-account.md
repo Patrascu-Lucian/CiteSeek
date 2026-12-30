@@ -80,6 +80,11 @@ is not told which limit they met — naming the threshold would tell a script ex
 itself. That is a departure from `lib/usage`, whose refusals are structured and rendered, and the
 reason is that this caller is as likely to be a script as a person.
 
+↳ **From the form, Auth.js did not do that** (30 December 2026). It throws its own errors back to a
+server action, so the sixth link showed the app's error page and its advice to try again.
+`emailSignInAction` now catches this one error and leads the reader to the words for it. They name
+the wait, an hour, as the daily limits name theirs, and still not the number.
+
 **It carries `AccessDenied`, which had to be chosen deliberately.** Auth.js substitutes
 `Configuration` for any error it does not recognize, and `/sign-in` words that as "this is a problem
 on our side" — false when someone asked for a sixth link, and it hides a real outage among ordinary

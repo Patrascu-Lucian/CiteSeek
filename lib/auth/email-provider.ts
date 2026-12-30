@@ -22,12 +22,8 @@ const MAX_AGE_SECONDS = 15 * 60;
  * error becomes `Configuration`, "this is a problem on our side", which is a lie
  * told to a throttled reader and hides real outages among ordinary throttling.
  * `@auth/core` is not a direct dependency and next-auth re-exports only the base
- * class, so the code is set rather than imported.
- *
- * Inheriting `kind` from `AuthError` sends this to `pages.error`, where the real
- * `AccessDenied` extends `SignInError` and lands on `pages.signIn`. Both are
- * `/sign-in` here; if they ever diverge this arrives somewhere its copy is not. */
-class TooManyLinks extends AuthError {
+ * class, so the code is set rather than imported. */
+export class TooManyLinks extends AuthError {
   static type = "AccessDenied";
 }
 

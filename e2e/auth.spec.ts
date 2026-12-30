@@ -445,6 +445,7 @@ test.describe("sign-in page", () => {
 
     await expect(alert).toContainText(/too many sign-in links/i);
     // The half that makes it a way out rather than a refusal.
+    await expect(alert).toContainText(/try again in an hour/i);
     await expect(alert).toContainText(/GitHub or Google/i);
     await expect(alert).not.toContainText(/problem on our side/i);
   });
