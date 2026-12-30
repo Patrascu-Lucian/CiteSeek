@@ -17,13 +17,14 @@ export function EditQuestionForm({
 }) {
   const [value, setValue] = useState(initialQuestion);
   const question = value.trim();
+  const ready = !busy && question.length > 0;
 
   return (
     <form
       className="w-full space-y-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (question.length > 0) onSubmit(question);
+        if (ready) onSubmit(question);
       }}
     >
       <textarea
@@ -38,7 +39,7 @@ export function EditQuestionForm({
           if (event.key === "Escape") onCancel();
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
-            if (question.length > 0) onSubmit(question);
+            if (ready) onSubmit(question);
           }
         }}
         className="border-input bg-background text-foreground focus-visible:ring-ring w-full resize-none rounded-md border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:outline-none"
@@ -48,11 +49,7 @@ export function EditQuestionForm({
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={busy || question.length === 0}
-        >
+        <Button type="submit" size="sm" disabled={!ready}>
           Ask again
         </Button>
       </div>

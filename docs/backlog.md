@@ -4352,6 +4352,13 @@ finished stream for a saved turn. The stream would have to carry the news.
 confirmed, the server deletes it with the rest, and the page shows it until a reload. Editing an
 earlier question while a later answer streams leaves that answer without its question.
 
+↳ **The second part is done while the page shows the answer arriving, 30 December 2026:** no question
+can be edited there until it is in. What is left is an answer that the page is not following: one that
+was stopped, cut off by a lost connection, left by a reload or by opening another conversation, or
+asked in another tab. The server still finishes and stores it, so it comes back after an edit of an
+earlier question. A stopped question cannot itself be edited until it has been stored. A conversation
+could record when it was last cut back, and not store a turn asked before that.
+
 **Back pressed while a delete is still on its way lists the document** until the workspace is opened
 again.
 

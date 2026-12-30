@@ -5395,3 +5395,20 @@ four, failing on the code-point version.
 - **Lesson**: **a session says who is asking, not what they were looking at.** All tabs share one
   cookie, so a page can be older than the session behind it. A request that changes something names
   what the reader confirmed, and the server compares.
+
+## What was left, listed from what was tried, 30 December 2026
+
+- **Issue**: a question and its answer are stored when the answer ends. So an edit of an earlier
+  question could not clear one that was still being answered, and a reload brought it back. The fix
+  holds editing while the page shows an answer arriving. The backlog entry then named two cases that
+  were left, stopping the answer and editing in a second tab: the two I had tried. A review named
+  more, because the server also finishes the answer after a reload, a lost connection, or opening
+  another conversation. I ran the first two, and the question came back both times.
+
+- **Fix**: the entry now names what the cases share, an answer that the page is not following. The
+  review also saw that the new test held an open form only before the answer's first word. It now
+  covers the words arriving too.
+
+- **Lesson**: **what a guard leaves open follows from what it reads, not from what somebody tried.**
+  This one reads the page's own state, so whatever ends that state without ending the answer gets
+  past it.

@@ -175,6 +175,10 @@ export function MessageList({
   if (messages.length === 0 && !pending)
     return <EmptyState isDemo={isDemo} onAsk={onAsk} />;
 
+  // The server stores a turn when its answer ends, so one still on its way would
+  // come back after an edit above it had cleared the rest.
+  const answering = pending || streaming;
+
   return (
     <ol className="space-y-4">
       {messages.map((message, index) => {
@@ -191,7 +195,7 @@ export function MessageList({
         const deletable =
           isUser &&
           onDeleteTurn &&
-          !((streaming || pending) && index >= messages.length - 2);
+          !(answering && index >= messages.length - 2);
 
         // Not while it is still arriving: half an answer is not the thing the
         // reader means to take away, and its markers are not all resolved yet.
@@ -203,7 +207,7 @@ export function MessageList({
               <div className="w-full max-w-[85%]">
                 <EditQuestionForm
                   initialQuestion={messageText(message)}
-                  busy={busyId === message.id}
+                  busy={answering || busyId === message.id}
                   onSubmit={(question) => onEditQuestion(message.id, question)}
                   onCancel={onCancelEdit ?? (() => undefined)}
                 />
@@ -300,7 +304,7 @@ export function MessageList({
                     variant="ghost"
                     size="icon-xs"
                     aria-label={`Edit the question “${shortenQuestion(messageText(message))}”`}
-                    disabled={busyId === message.id}
+                    disabled={answering || busyId === message.id}
                     onClick={() => onStartEdit?.(message.id)}
                   >
                     <Pencil aria-hidden="true" className="size-3.5" />
