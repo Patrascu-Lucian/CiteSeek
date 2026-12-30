@@ -7,30 +7,27 @@ import { deleteUserAccount } from "@/lib/users/deletion";
 export const runtime = "nodejs";
 
 /**
- * GDPR right to erasure. The session is destroyed *before* the row, or a
- * signed-in cookie points at a user that no longer exists and every later
- * request handles it as a special case. A guest is rejected rather than quietly
- * succeeding: nothing about one is written, so 204 would imply a deletion.
+ * GDPR right to erasure. Signs out *last*, so a failed delete leaves the reader
+ * signed in. Signed out, they could not tell it from one that worked. The session
+ * row goes with the user, so a cookie left behind opens nothing. A guest is
+ * rejected rather than quietly succeeding: nothing about one is written, so 204
+ * would imply a deletion.
  */
 export async function DELETE() {
   const actor = await getActor();
 
-  if (!actor) {
-    return NextResponse.json({ error: "Not signed in." }, { status: 401 });
-  }
-
-  if (actor.type === "guest") {
+  if (actor?.type !== "user") {
     return NextResponse.json(
       {
         error:
-          "A guest session has no account to delete. Close the tab or clear cookies to end the session.",
+          "You seem to be signed out. If an earlier try already deleted your account, signing in again would create a new one.",
       },
-      { status: 400 },
+      { status: 401 },
     );
   }
 
-  await signOut({ redirect: false });
   const deleted = await deleteUserAccount(actor.id);
+  await signOut({ redirect: false });
 
   if (!deleted) {
     return NextResponse.json({ error: "Account not found." }, { status: 404 });

@@ -4,16 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import { AccountView } from "./account-view";
 import AccountLoading from "./loading";
 
-// Same stubs as `account-view.test.tsx`, and for the same reasons: server
-// actions cannot run in jsdom, and the delete dialog wants a router.
+// Same stubs as `account-view.test.tsx`, and for the same reason: server
+// actions cannot run in jsdom.
 vi.mock("@/lib/auth/actions", () => ({
   signOutAction: vi.fn(),
   leaveDemoAction: vi.fn(),
   linkProviderAction: vi.fn(),
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 
 const cardsIn = (markup: React.ReactElement) =>

@@ -5356,3 +5356,22 @@ four, failing on the code-point version.
 - **Lesson**: **a test for the reported deadlock proves one pair.** List every write that takes one
   of the same locks, the ones a foreign key takes included, and race them. A race that loses proves
   that a pair is real, and shows who loses. One that loses nothing proves nothing.
+
+## Advice that led nowhere, 30 December 2026
+
+- **Issue**: the delete-account dialog refreshed the page however its request had ended. After a
+  lost reply it said that the account was not deleted, which it could not know. When the delete
+  failed, the route had already signed the reader out, so the refresh put the sign-in page over the
+  message after 0.2 seconds. The first version of the fix kept the message on screen, and told the
+  reader to reload the page to check. A review followed that advice. The sign-in page came up
+  whether the account was gone or not, and if it was gone, signing in creates a new one that looks
+  the same.
+
+- **Fix**: the route deletes first and signs out last. A failed delete leaves the reader signed in,
+  so after a reload the account is on the page or it is gone. A cookie left behind opens nothing,
+  because the sessions go with the user. The dialog no longer refreshes, and it cannot be closed
+  while its request runs, because the answer would go unseen.
+
+- **Lesson**: **advice in an error message is a claim, and can be tested like one.** Follow it in
+  every case that leads to the message. If two outcomes end on the same screen, it is not the words
+  that need fixing.

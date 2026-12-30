@@ -4382,6 +4382,23 @@ account's delete removes some of the same rows with its own. Two such statements
 different orders. It takes an account deleted during a clean-up, with two or more rows that expired
 since the last one.
 
+**The account page deletes whoever is signed in, not whoever it shows** (found 30 December 2026, by
+the review of its dialog). Open the page with one account, sign in to another in a second tab, and
+delete in the first. The second account is gone, and the one on the page is still there. It takes
+two accounts in one browser, but nothing brings the lost one back. The page should send the account
+it was made for, and the route refuse any other.
+
+**A database that cannot be reached reads as being signed out** (found 30 December 2026, by the same
+review). Auth.js logs the failed session query and answers with no session, so `getActor()` returns
+null, and the account page sends its reader to sign in instead of saying that something is wrong. A
+reader with a guest cookie gets the guest's page. The cookie still works once the database is back.
+
+**An answer that ends after its account was deleted can leave a usage record** (found 30 December
+2026, by the same review). Only in the demo: in the reader's own workspace the foreign key refuses
+the row. It holds token counts, the old account's id and a hash of the IP address, for up to 30
+days, and the privacy page says that every usage record goes. `recordUsage` could store a signed-in
+reader's row only while the user exists.
+
 **Focus cannot be seen in Windows contrast themes** on the header's links, the theme buttons, the
 upload area and a document's row. It is drawn as a shadow, with `outline-none`, and forced colors
 drop shadows. Tailwind's `outline-hidden` keeps an outline there.

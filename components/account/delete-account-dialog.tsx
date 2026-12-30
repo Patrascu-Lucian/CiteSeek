@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +23,6 @@ import {
 const CONFIRMATION_WORD = "delete";
 
 export function DeleteAccountDialog() {
-  const router = useRouter();
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -36,28 +34,27 @@ export function DeleteAccountDialog() {
     setIsDeleting(true);
     setError(null);
 
-    try {
-      const response = await fetch("/api/account", { method: "DELETE" });
+    const response = await fetch("/api/account", { method: "DELETE" }).catch(
+      () => null,
+    );
 
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        setError(payload?.error ?? "Could not delete your account.");
-        return;
-      }
-
+    if (response?.ok) {
       // The session is already gone server-side; a full navigation clears any
       // cached client state along with it. `router.push()`, which the rule asks
       // for, would keep the router cache alive for a deleted account.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/");
-    } catch {
-      setError("Could not reach the server. Your account was not deleted.");
-    } finally {
-      setIsDeleting(false);
-      router.refresh();
+      return;
     }
+
+    const payload = (await response?.json().catch(() => null)) as
+      { error?: unknown } | null | undefined;
+    setError(
+      typeof payload?.error === "string"
+        ? payload.error
+        : "Your account may not have been deleted. Reload the page: if it is still here, try again.",
+    );
+    setIsDeleting(false);
   }
 
   return (
@@ -84,7 +81,12 @@ export function DeleteAccountDialog() {
         </Button>
       </AlertDialogTrigger>
 
-      <AlertDialogContent>
+      <AlertDialogContent
+        onEscapeKeyDown={(event) => {
+          // Closing would not stop the request, and its answer would go unseen.
+          if (isDeleting) event.preventDefault();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>Delete your account?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -114,7 +116,7 @@ export function DeleteAccountDialog() {
         </div>
 
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
           {/* Not AlertDialogAction: that closes the dialog on click, which would
               hide an error the user needs to see. */}
           <Button
