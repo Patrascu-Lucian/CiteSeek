@@ -8,11 +8,13 @@ import { signIn } from "@/auth";
 import { ProviderMark } from "@/components/auth/provider-mark";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { Button } from "@/components/ui/button";
+import { emailSignInAction } from "@/lib/auth/actions";
 import { AUTH_PROVIDERS } from "@/lib/auth/providers";
 import { getActor } from "@/lib/auth/actor";
 import { SESSION_MAX_AGE_SECONDS } from "@/lib/auth/cookies";
 import { GUEST_SESSION_MAX_AGE_SECONDS } from "@/lib/auth/guest";
 import { formatLifetime } from "@/lib/lifetime";
+import { SIGN_IN_LINK_WINDOW_SECONDS } from "@/lib/usage/sign-in-links";
 import {
   Card,
   CardContent,
@@ -24,15 +26,15 @@ import {
 
 export const metadata: Metadata = { title: "Sign in" };
 
-/** For a reader with a session, what failed was adding a method and not signing
- * in, so the same code means something else. */
-const LINKING_MESSAGES: Record<string, string> = {
+const SIGNED_IN_MESSAGES: Record<string, string> = {
   OAuthAccountNotLinked:
     "That account is already connected to a different CiteSeek account, so it was not added. Your existing sign-in methods are unchanged.",
   OAuthCallbackError:
     "That was cancelled, so nothing was added. Your existing sign-in methods are unchanged.",
   SessionChanged:
     "Someone seems to have signed in here after you opened that page, so nothing was added. Your account page shows who is signed in now. To use another account, sign out there first.",
+  Verification:
+    "That sign-in link did not work: each one works once and expires in 15 minutes. To use another account, sign out first.",
 };
 
 /* `AccessDenied` reaches here from one place only — the sign-in link throttle
@@ -44,8 +46,9 @@ const ERROR_MESSAGES: Record<string, string> = {
     "Sign-in was cancelled, or the provider turned it down. Nothing changed.",
   SessionChanged:
     "Nothing was added, and you are signed out now. Sign in the way you did before, then add the method from your account page.",
-  AccessDenied:
-    "Too many sign-in links have been requested from here recently. Wait a little and try again, or sign in with GitHub or Google.",
+  Verification:
+    "That sign-in link did not work: each one works once and expires in 15 minutes. Ask for a new one below.",
+  AccessDenied: `Too many sign-in links have been requested from here recently. Try again in ${formatLifetime(SIGN_IN_LINK_WINDOW_SECONDS)}, or use GitHub or Google if you have signed in with it before.`,
   Configuration:
     "Sign-in is not configured correctly. This is a problem on our side.",
 };
@@ -71,7 +74,7 @@ export default async function SignInPage({
 
   const errorMessage = !error
     ? null
-    : ((signedIn ? said(LINKING_MESSAGES) : undefined) ??
+    : ((signedIn ? said(SIGNED_IN_MESSAGES) : undefined) ??
       said(ERROR_MESSAGES) ??
       "Something went wrong signing you in.");
 
@@ -85,13 +88,11 @@ export default async function SignInPage({
           {/* The `h1` is this page's accessible name, and "Sign in" is wrong
               for a reader who already is. */}
           <CardTitle asChild className="text-xl">
-            <h1>
-              {signedIn ? "Adding a sign-in method" : "Sign in to CiteSeek"}
-            </h1>
+            <h1>{signedIn ? "Already signed in" : "Sign in to CiteSeek"}</h1>
           </CardTitle>
           <CardDescription>
             {signedIn
-              ? "This did not change how you sign in today."
+              ? "Nothing was changed."
               : "Upload your own documents and keep your chat history."}
           </CardDescription>
         </CardHeader>
@@ -111,10 +112,9 @@ export default async function SignInPage({
             </div>
           ) : null}
 
-          {/* Signed in, so the failure was a link and not a sign-in. */}
           {signedIn ? (
             <Button asChild variant="outline" className="w-full" size="lg">
-              <Link href="/account">Back to your account</Link>
+              <Link href="/account">Go to your account</Link>
             </Button>
           ) : (
             AUTH_PROVIDERS.map(({ id, label }) => (
@@ -153,19 +153,7 @@ export default async function SignInPage({
               </div>
 
               <form
-                action={async (formData: FormData) => {
-                  "use server";
-                  // `required` is the browser's, not ours: a direct POST sends
-                  // no field, and next-auth stringifies null to "null" for the
-                  // normalizer to throw on — reported as our misconfiguration.
-                  const email = formData.get("email");
-                  if (typeof email !== "string" || !email) return;
-
-                  await signIn("scaleway", {
-                    email,
-                    redirectTo: callbackUrl ?? "/w",
-                  });
-                }}
+                action={emailSignInAction.bind(null, callbackUrl)}
                 className="space-y-2"
               >
                 <label htmlFor="email" className="text-sm font-medium">

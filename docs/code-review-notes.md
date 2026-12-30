@@ -5430,3 +5430,22 @@ four, failing on the code-point version.
 
 - **Lesson**: **a check belongs where the write happens, not where the click happens.** And before
   inventing something that has to be cleaned up, look at what already makes the trip.
+
+## Words that nothing led to, 30 December 2026
+
+- **Issue**: the sixth sign-in link in an hour showed the app's error page: "Something went wrong", and
+  "Trying again often works", which was false for up to an hour. The sign-in page had words for exactly
+  this, and a browser test checked them. But the test opened `/sign-in?error=AccessDenied` itself, and
+  nothing in the app led there: Auth.js throws its own errors back to a server action, instead of
+  redirecting. A review of another fix saw it by reading, and pressing the button six times confirmed
+  it.
+
+- **Fix**: the action catches that one error and leads to the words. Before there was any code, a review
+  of the plan read the words as somebody who has to follow them, and two did not hold. "Wait a little"
+  could be an hour. "Or sign in with GitHub or Google" gave a reader who has only ever used email links
+  a refusal, or a second and empty account. They now name the hour, and offer the providers to whoever
+  has used them before. The new test uses up the allowance, asks through the real Auth.js, and checks
+  where that leads.
+
+- **Lesson**: **a test that opens a page by its address proves the page, and not that anything leads
+  there.** And words that nobody has reached have never been followed, so follow them once.

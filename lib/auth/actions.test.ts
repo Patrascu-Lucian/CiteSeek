@@ -10,16 +10,17 @@ const redirect = vi.hoisted(() =>
   }),
 );
 
-// Both reach a database through Auth.js, which a unit test has no business
-// opening — the branches under test are reached before either would matter.
+// All three reach a database, which a unit test has no business opening — the
+// branches under test are reached before any of them would matter.
 vi.mock("@/auth", () => ({ signIn, signOut: vi.fn() }));
 vi.mock("./actor", () => ({ getActor }));
+vi.mock("./email-provider", () => ({ TooManyLinks: class extends Error {} }));
 vi.mock("next/headers", () => ({
   cookies: () => Promise.resolve({ delete: vi.fn() }),
 }));
 vi.mock("next/navigation", () => ({ redirect }));
 
-import { linkProviderAction } from "./actions";
+import { emailSignInAction, linkProviderAction } from "./actions";
 import { linkState } from "./link-state";
 
 const signedIn = { type: "user", id: "u1", name: null, email: null };
@@ -29,6 +30,14 @@ beforeEach(() => {
   getActor.mockReset();
   redirect.mockClear();
   getActor.mockResolvedValue(signedIn);
+});
+
+describe("emailSignInAction", () => {
+  it("does nothing without an address", async () => {
+    await emailSignInAction(undefined, new FormData());
+
+    expect(signIn).not.toHaveBeenCalled();
+  });
 });
 
 describe("linkProviderAction", () => {

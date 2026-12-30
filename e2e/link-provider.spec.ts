@@ -17,7 +17,7 @@ test.describe("a provider link that fails", () => {
     expect(signedIn.userId).toBeTruthy();
   });
 
-  test("offers the way back, not a sign-in they have already done", async ({
+  test("offers the way out, not a sign-in they have already done", async ({
     page,
     signedIn,
   }) => {
@@ -28,7 +28,7 @@ test.describe("a provider link that fails", () => {
     ).toHaveCount(0);
 
     // Followed, not asserted on: a link that lands nowhere is the same dead end.
-    await page.getByRole("link", { name: /back to your account/i }).click();
+    await page.getByRole("link", { name: /go to your account/i }).click();
 
     await expect(
       page.getByRole("heading", { level: 2, name: /sign-in methods/i }),
@@ -66,7 +66,7 @@ test.describe("a link the reader cancelled", () => {
     await page.goto("/sign-in?error=OAuthCallbackError");
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      /adding a sign-in method/i,
+      /already signed in/i,
     );
     await expect(page.getByRole("link", { name: /try the demo/i })).toHaveCount(
       0,

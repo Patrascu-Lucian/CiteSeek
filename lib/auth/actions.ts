@@ -7,6 +7,7 @@ import { signIn, signOut } from "@/auth";
 
 import { getActor } from "./actor";
 import { GUEST_COOKIE_NAME } from "./cookies";
+import { TooManyLinks } from "./email-provider";
 import { linkState } from "./link-state";
 import { AUTH_PROVIDERS } from "./providers";
 
@@ -32,6 +33,33 @@ export async function leaveDemoAction(): Promise<void> {
   cookieStore.delete(GUEST_COOKIE_NAME);
 
   redirect("/");
+}
+
+export async function emailSignInAction(
+  callbackUrl: string | undefined,
+  formData: FormData,
+): Promise<void> {
+  // `required` is the browser's, not ours: a direct POST sends no field, and
+  // next-auth stringifies null to "null" for the normalizer to throw on —
+  // reported as our misconfiguration.
+  const email = formData.get("email");
+  if (typeof email !== "string" || !email) return;
+
+  const redirectTo = callbackUrl ?? "/w";
+  try {
+    await signIn("scaleway", { email, redirectTo });
+  } catch (error) {
+    // Auth.js throws its own errors back to a server action, instead of leading
+    // the reader to the words for them.
+    if (error instanceof TooManyLinks) {
+      const query = new URLSearchParams({
+        error: error.type,
+        callbackUrl: redirectTo,
+      });
+      redirect(`/sign-in?${query.toString()}`);
+    }
+    throw error;
+  }
 }
 
 /**

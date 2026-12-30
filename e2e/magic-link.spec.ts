@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./signed-in";
 import { callback, stored } from "./sign-in-link";
+
+const alertOn = (page: Page) => page.getByRole("main").getByRole("alert");
+const ASK_AGAIN = /link did not work.+ask for a new one below/i;
 
 test.describe("a magic link", () => {
   test("signs in the address it was issued for", async ({ page, signedIn }) => {
@@ -58,8 +63,7 @@ test.describe("a magic link", () => {
     await page.context().clearCookies();
     await page.goto(callback(randomUUID(), email));
 
-    await expect(page).toHaveURL(/\/sign-in/);
-    await expect(page).not.toHaveURL(/\/w/);
+    await expect(alertOn(page)).toContainText(ASK_AGAIN);
   });
 
   test("refuses a link that has expired", async ({ page, signedIn }) => {
@@ -73,7 +77,7 @@ test.describe("a magic link", () => {
     await page.context().clearCookies();
     await page.goto(callback(raw, email));
 
-    await expect(page).toHaveURL(/\/sign-in/);
+    await expect(alertOn(page)).toContainText(ASK_AGAIN);
   });
 
   test("spends the token, so the same link cannot be used twice", async ({
@@ -95,7 +99,30 @@ test.describe("a magic link", () => {
     await page.context().clearCookies();
     await page.goto(callback(raw, email));
 
-    await expect(page).toHaveURL(/\/sign-in/);
+    await expect(alertOn(page)).toContainText(ASK_AGAIN);
+  });
+
+  test("says so to a reader whom it signed in already", async ({
+    page,
+    signedIn,
+  }) => {
+    const raw = randomUUID();
+    const email = `magic-${raw}@example.test`;
+
+    await signedIn.sql`
+      insert into verification_tokens (identifier, token, expires)
+      values (${email}, ${stored(raw)}, now() + interval '10 minutes')`;
+
+    await page.context().clearCookies();
+    await page.goto(callback(raw, email));
+    await page.goto(callback(raw, email));
+
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      /already signed in/i,
+    );
+    await expect(alertOn(page)).toContainText(
+      /link did not work.+to use another account, sign out first/i,
+    );
   });
 });
 

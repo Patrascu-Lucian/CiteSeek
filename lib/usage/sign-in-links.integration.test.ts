@@ -1,11 +1,35 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import {
   cleanupTestRows,
   clearUsageEvents,
+  clearVerificationTokens,
   createTestClient,
 } from "@/lib/db/test-helpers";
 
+vi.mock("next/headers", () => ({
+  cookies: () => Promise.resolve(new Map()),
+  headers: () =>
+    Promise.resolve(
+      new Headers({ host: "localhost", "x-forwarded-proto": "http" }),
+    ),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => {
+    throw new Error(url);
+  },
+}));
+
+import { emailSignInAction } from "@/lib/auth/actions";
+import { clientIpHash } from "./client-ip";
 import { SIGN_IN_LINKS_PER_HOUR, admitSignInLink } from "./sign-in-links";
 
 const { client, db } = createTestClient();
@@ -18,8 +42,11 @@ beforeAll(() => clearUsageEvents(db));
 beforeEach(() => clearUsageEvents(db));
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   await cleanupTestRows(db);
   await clearUsageEvents(db);
+  await clearVerificationTokens(db);
   await client.end();
 });
 
@@ -146,5 +173,28 @@ describe("the sign-in link allowance", () => {
       .where(eq(usageEvents.ipHash, "hash-refused"));
 
     expect(rows).toHaveLength(SIGN_IN_LINKS_PER_HOUR);
+  });
+
+  it("leads a reader who has spent it to the words for that", async () => {
+    vi.stubEnv("SCALEWAY_PROJECT_ID", "project");
+    vi.stubEnv("AUTH_SCALEWAY_KEY", "key");
+    const send = vi.fn(() => Promise.resolve(Response.json({})));
+    vi.stubGlobal("fetch", send);
+    const form = new FormData();
+    form.set("email", "reader@example.test");
+    const ask = () =>
+      emailSignInAction("/account", form).catch(
+        (redirect: Error) => redirect.message,
+      );
+
+    expect(await ask()).toMatch(/\/verify-request\?/);
+    expect(JSON.stringify(send.mock.calls)).toMatch(
+      /callbackUrl=[^&]*%2Faccount&/,
+    );
+
+    await askFor(SIGN_IN_LINKS_PER_HOUR, clientIpHash(new Headers()));
+    expect(await ask()).toBe(
+      "/sign-in?error=AccessDenied&callbackUrl=%2Faccount",
+    );
   });
 });
