@@ -114,7 +114,11 @@ function UserAccount({
         </CardContent>
       </Card>
 
-      <SignInMethods providers={providers} linkable={linkable} />
+      <SignInMethods
+        accountId={accountId}
+        providers={providers}
+        linkable={linkable}
+      />
 
       <Card className="mt-6">
         <CardHeader>
@@ -164,11 +168,12 @@ function UserAccount({
 }
 
 function SignInMethods({
+  accountId,
   providers,
   linkable,
 }: Pick<
   Extract<AccountViewProps, { kind: "user" }>,
-  "providers" | "linkable"
+  "accountId" | "providers" | "linkable"
 >) {
   return (
     <Card className="mt-6">
@@ -178,8 +183,8 @@ function SignInMethods({
         </CardTitle>
         <CardDescription>
           Any of these reaches the same account. Adding one from here links it
-          to the session you are in, so it never depends on two services
-          agreeing about your email address.
+          to this account, so it never depends on two services agreeing about
+          your email address.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -191,7 +196,7 @@ function SignInMethods({
         </dl>
 
         {linkable.map(({ id, label }) => (
-          <form key={id} action={linkProviderAction.bind(null, id)}>
+          <form key={id} action={linkProviderAction.bind(null, id, accountId)}>
             <SubmitButton
               variant="outline"
               pendingLabel={`Taking you to ${label}…`}

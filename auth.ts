@@ -1,8 +1,9 @@
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
-import NextAuth from "next-auth";
+import NextAuth, { type NextAuthConfig } from "next-auth";
 
 import { SESSION_MAX_AGE_SECONDS } from "@/lib/auth/cookies";
 import { scalewayEmail } from "@/lib/auth/email-provider";
+import { linkState } from "@/lib/auth/link-state";
 import { AUTH_PROVIDERS } from "@/lib/auth/providers";
 import { db } from "@/lib/db";
 import { accounts, sessions, users, verificationTokens } from "@/lib/db/schema";
@@ -18,7 +19,7 @@ import { getOrCreatePersonalWorkspace } from "@/lib/workspaces/personal";
  * this file and that one -- not every route. ADR 004 records why we accept a
  * beta dependency here.
  */
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const config: NextAuthConfig = {
   adapter: DrizzleAdapter(db, {
     usersTable: users,
     accountsTable: accounts,
@@ -72,4 +73,28 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       });
     },
   },
-});
+};
+
+// A function, so that the callback can read what the provider sent back.
+export const { handlers, auth, signIn, signOut } = NextAuth((request) => ({
+  ...config,
+  callbacks: {
+    /*
+      Auth.js adds a provider account that nobody has to whoever is signed in when
+      the provider answers, who need not be who asked (ADR 051). `user` is its
+      owner, or a stand-in with a new id. Never `false`: that shows the reader the
+      words for too many sign-in links.
+    */
+    async signIn({ user, account }): Promise<boolean | string> {
+      if (account?.type === "email") return true;
+
+      const askedBy = request?.nextUrl.searchParams.get("state");
+      const signedIn = (await auth())?.user?.id;
+      const asExpected = askedBy
+        ? signedIn !== undefined && askedBy === linkState(signedIn)
+        : !signedIn || signedIn === user.id;
+
+      return asExpected || "/sign-in?error=SessionChanged&callbackUrl=/account";
+    },
+  },
+}));

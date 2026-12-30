@@ -32,6 +32,24 @@ The linking branch also returns before `events.createUser`, so linking provision
 workspace. That is a property of the library, not of our code, and the integration test in the
 linking slice pins it.
 
+↳ **"Already signed in" means "when the provider answers", and that was not safe. Corrected
+30 December 2026.** Auth.js looks at the session only then, so the account that gets the provider
+need not be the one whose page asked. With two accounts in one browser, "Add GitHub" on a page that
+was out of date gave the login to the other account. "Continue with GitHub" on an old sign-in page
+did the same, and signing out at the wrong moment made a new account that held it. Nothing unlinks a
+provider, and whoever has that GitHub account can then open the other account's documents.
+
+Who asked now travels in OAuth's `state`, which a provider sends back unchanged, and a `signIn`
+callback compares it with the session. Auth.js runs the callback once it has checked the answer, and
+before it writes anything. Without a `state` nobody asked for a link, so nothing is added to whoever
+is signed in. It is a hash, because the provider has no use for an id of ours.
+
+Two other ways were rejected. A check when the button is pressed cannot see the time spent on the
+provider's page, and cannot tell a stranger's login from the reader's own, which has to go on
+working. It is only a first step here, to spare an outdated page the trip. A cookie that remembers who
+asked outlives the round trip, so every other sign-in would have to delete it. What is left is a
+moment: the session is read for the check, and once more for the write.
+
 ## Why not link on a verified email
 
 This was the obvious design and it is refuted by the code, not by preference. Under it, a Google

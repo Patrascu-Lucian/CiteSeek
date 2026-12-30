@@ -7,9 +7,10 @@ import { GUEST_COOKIE_NAME, verifyGuestToken } from "./guest";
 
 /**
  * The single place the app asks "who is this request?", hiding both mechanisms —
- * Auth.js and a signed guest cookie. Nothing calls `auth()` directly, which is
- * what keeps ADR 004's exit path realistic. A real session wins over a guest
- * cookie, since a stale demo cookie often outlives signing in.
+ * Auth.js and a signed guest cookie. Nothing else outside `auth.ts` calls
+ * `auth()` directly, which is what keeps ADR 004's exit path realistic. A real
+ * session wins over a guest cookie, since a stale demo cookie often outlives
+ * signing in.
  */
 export async function getActor(): Promise<Actor> {
   const session = await auth();

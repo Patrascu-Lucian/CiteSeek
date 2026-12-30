@@ -4408,6 +4408,16 @@ page was opened: a Google account that CiteSeek does not know is added to theirs
 look for a session first. Neither check covers the time spent on Google's own page, because Auth.js
 adds the method to whoever is signed in when the provider answers.
 
+↳ **Done, 30 December 2026:** the accounts are compared when the provider answers, just before Auth.js
+adds anything, so the time on its page is covered (ADR 051). It was wider than this entry says:
+signing out in that time turned "Add" into a new account.
+
+**A sign-in that takes more than 15 minutes is called a problem on our side** (found 30 December 2026,
+while testing that fix). The cookie that ties a provider's answer to the browser lasts 15 minutes, and
+another sign-in with a provider replaces it. Without it the reader is told "Sign-in is not configured
+correctly. This is a problem on our side." Trying again works, and nothing says so. Auth.js reports
+the missing cookie as `Configuration`, so the words for that code have to cover both.
+
 **A database that cannot be reached reads as being signed out** (found 30 December 2026, by the same
 review). Auth.js logs the failed session query and answers with no session, so `getActor()` returns
 null, and the account page sends its reader to sign in instead of saying that something is wrong. A

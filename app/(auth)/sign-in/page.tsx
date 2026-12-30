@@ -24,22 +24,26 @@ import {
 
 export const metadata: Metadata = { title: "Sign in" };
 
-/** A reader with a session did not come here to sign in — they came from
- * "Add a method" on `/account` — so the same code means something else. */
+/** For a reader with a session, what failed was adding a method and not signing
+ * in, so the same code means something else. */
 const LINKING_MESSAGES: Record<string, string> = {
   OAuthAccountNotLinked:
     "That account is already connected to a different CiteSeek account, so it was not added. Your existing sign-in methods are unchanged.",
   OAuthCallbackError:
     "That was cancelled, so nothing was added. Your existing sign-in methods are unchanged.",
+  SessionChanged:
+    "Someone seems to have signed in here after you opened that page, so nothing was added. Your account page shows who is signed in now. To use another account, sign out there first.",
 };
 
 /* `AccessDenied` reaches here from one place only — the sign-in link throttle
-   in `lib/auth/email-provider.ts`. No `signIn` callback exists to raise it. */
+   in `lib/auth/email-provider.ts`. The `signIn` callback never raises it. */
 const ERROR_MESSAGES: Record<string, string> = {
   OAuthAccountNotLinked:
     "That email is already registered with a different sign-in method. Sign in the way you did before, then add this one from your account page.",
   OAuthCallbackError:
     "Sign-in was cancelled, or the provider turned it down. Nothing changed.",
+  SessionChanged:
+    "Nothing was added, and you are signed out now. Sign in the way you did before, then add the method from your account page.",
   AccessDenied:
     "Too many sign-in links have been requested from here recently. Wait a little and try again, or sign in with GitHub or Google.",
   Configuration:
@@ -78,8 +82,8 @@ export default async function SignInPage({
     >
       <Card className="w-full max-w-md">
         <CardHeader>
-          {/* The `h1` is this page's accessible name, and a reader who arrives
-              signed in did not come here to sign in. */}
+          {/* The `h1` is this page's accessible name, and "Sign in" is wrong
+              for a reader who already is. */}
           <CardTitle asChild className="text-xl">
             <h1>
               {signedIn ? "Adding a sign-in method" : "Sign in to CiteSeek"}
