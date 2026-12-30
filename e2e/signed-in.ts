@@ -67,6 +67,17 @@ async function open(page: Page, label: string): Promise<SignedIn> {
   return { userId: user!.id, workspaceId: workspace!.id, sql };
 }
 
+/** What signing in to a second account in another tab leaves an open page with.
+ * The caller deletes the account it returns. */
+export async function signInToAnotherAccount({ sql, userId }: SignedIn) {
+  const [other] = await sql<{ id: string }[]>`
+    insert into users (name, email)
+    values ('Second', ${`${crypto.randomUUID()}@example.test`})
+    returning id`;
+  await sql`update sessions set user_id = ${other!.id} where user_id = ${userId}`;
+  return other!.id;
+}
+
 /**
  * `test` with a `signedIn` fixture. Deleting the user cascades to the workspace,
  * its documents and its conversations, so a run leaves nothing behind for the

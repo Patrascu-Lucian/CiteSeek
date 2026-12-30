@@ -1,4 +1,5 @@
-import { expect, test } from "./signed-in";
+import { hydrated } from "./hydration";
+import { expect, signInToAnotherAccount, test } from "./signed-in";
 
 test.describe("a provider link that fails", () => {
   test("says so instead of bouncing the reader to their workspace", async ({
@@ -50,8 +51,7 @@ test.describe("a link the reader cancelled", () => {
     page,
     signedIn,
   }) => {
-    // What Google actually sends on Cancel. `AccessDenied` never fires here:
-    // it needs a `signIn` callback, and this app defines none.
+    // What Google actually sends on Cancel.
     await page.goto("/sign-in?error=OAuthCallbackError");
 
     const alert = page.getByRole("main").getByRole("alert");
@@ -72,6 +72,43 @@ test.describe("a link the reader cancelled", () => {
       0,
     );
     expect(signedIn.userId).toBeTruthy();
+  });
+});
+
+test.describe("a link that another tab overtook", () => {
+  test.beforeEach(async ({ page, signedIn }) => {
+    expect(signedIn.userId).toBeTruthy();
+    await page.goto("/account");
+    await hydrated(page, 'main form button[type="submit"]');
+  });
+
+  test("adds nothing from a page older than the session, and says why", async ({
+    page,
+    signedIn,
+  }) => {
+    const other = await signInToAnotherAccount(signedIn);
+
+    await page.getByRole("button", { name: /add github/i }).click();
+
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(
+      /someone seems to have signed in here after you opened that page/i,
+    );
+    await signedIn.sql`delete from users where id = ${other}`;
+  });
+
+  test("tells a reader who is signed out by now how to go on", async ({
+    page,
+  }) => {
+    await page.context().clearCookies();
+
+    await page.getByRole("button", { name: /add github/i }).click();
+
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(
+      /you are signed out now\. sign in the way you did before/i,
+    );
+    await expect(
+      page.getByRole("button", { name: /continue with github/i }),
+    ).toBeVisible();
   });
 });
 

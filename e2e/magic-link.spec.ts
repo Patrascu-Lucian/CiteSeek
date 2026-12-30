@@ -26,6 +26,23 @@ test.describe("a magic link", () => {
     ).toBeVisible();
   });
 
+  test("switches accounts for a reader who is signed in", async ({
+    page,
+    signedIn,
+  }) => {
+    const raw = randomUUID();
+    const email = `magic-${raw}@example.test`;
+
+    await signedIn.sql`
+      insert into verification_tokens (identifier, token, expires)
+      values (${email}, ${stored(raw)}, now() + interval '10 minutes')`;
+
+    await page.goto(callback(raw, email));
+
+    await page.goto("/account");
+    await expect(page.getByRole("main").getByText(email)).toBeVisible();
+  });
+
   test("refuses a token that was not the one issued", async ({
     page,
     signedIn,

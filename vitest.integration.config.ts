@@ -37,6 +37,8 @@ export default defineConfig({
     exclude: ["node_modules/**", ".next/**", "e2e/**", ".stryker-tmp/**"],
     // A shared database is not safe to write from parallel workers.
     fileParallelism: false,
+    // next-auth imports "next/server", which Node finds only as "next/server.js".
+    server: { deps: { inline: ["next-auth"] } },
     // The reason in `vitest.config.ts`: this suite has no retry either, and a
     // failure has to survive the run that printed it.
     reporters: [

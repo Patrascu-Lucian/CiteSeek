@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { hydrated } from "./hydration";
-import { expect, test } from "./signed-in";
+import { expect, signInToAnotherAccount, test } from "./signed-in";
 
 async function openAccountPage(page: Page) {
   await page.goto("/account");
@@ -36,12 +36,7 @@ test("a page older than the session deletes neither account", async ({
   const { sql, userId } = signedIn;
   await openAccountPage(page);
 
-  // What signing in to a second account in another tab leaves this page with.
-  const [second] = await sql<{ id: string }[]>`
-    insert into users (name, email)
-    values ('Second', ${`${crypto.randomUUID()}@example.test`})
-    returning id`;
-  await sql`update sessions set user_id = ${second!.id} where user_id = ${userId}`;
+  const second = await signInToAnotherAccount(signedIn);
 
   await deleteTheAccountShown(page);
 
@@ -49,8 +44,8 @@ test("a page older than the session deletes neither account", async ({
     /signed in to another account now/i,
   );
   expect(
-    await sql`select id from users where id in ${sql([userId, second!.id])}`,
+    await sql`select id from users where id in ${sql([userId, second])}`,
   ).toHaveLength(2);
 
-  await sql`delete from users where id = ${second!.id}`;
+  await sql`delete from users where id = ${second}`;
 });

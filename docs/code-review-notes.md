@@ -5412,3 +5412,21 @@ four, failing on the code-point version.
 - **Lesson**: **what a guard leaves open follows from what it reads, not from what somebody tried.**
   This one reads the page's own state, so whatever ends that state without ending the answer gets
   past it.
+
+## The login went to whoever was signed in when the provider answered, 30 December 2026
+
+- **Issue**: "Add GitHub" on an account page that was out of date gave the login to whoever was signed
+  in by then. The backlog planned to compare the accounts when the button is pressed. Against a pretend
+  GitHub the old code went wrong in four cases, and that check would have caught one. Auth.js picks the
+  account when the provider answers, and a minute on GitHub's page is enough for another tab to change
+  it.
+
+- **Fix**: the accounts are compared when the answer arrives, just before anything is written. My first
+  design remembered who had asked in a cookie, which every other sign-in would have had to delete. A
+  review of the design, before there was any code, pointed at OAuth's `state`: the provider sends it
+  back with its answer, and nothing stays behind. A second review, of the code, found that the new test
+  tried only GitHub. To Auth.js Google is another type of provider, so a version that forgot to compare
+  it would have passed. The test now runs every case for both.
+
+- **Lesson**: **a check belongs where the write happens, not where the click happens.** And before
+  inventing something that has to be cleaned up, look at what already makes the trip.

@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { linkProviderAction } from "@/lib/auth/actions";
 import { AccountView } from "./account-view";
 
 /**
@@ -160,6 +161,18 @@ describe("linking a second provider", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("adds one to the account it shows", async () => {
+    render(<AccountView {...user} />);
+
+    await userEvent.click(screen.getByRole("button", { name: /add google/i }));
+
+    expect(linkProviderAction).toHaveBeenCalledWith(
+      "google",
+      "ada",
+      expect.any(FormData),
+    );
+  });
+
   it("offers them in the order the provider list sets", () => {
     // Same `AUTH_PROVIDERS` order the sign-in page is pinned to, and the card
     // beside these buttons is sorted by it — three surfaces, one list, and this
@@ -215,13 +228,11 @@ describe("linking a second provider", () => {
     ).toBeInTheDocument();
   });
 
-  it("says linking attaches to this session, not to a matching email", () => {
+  it("says linking attaches to this account, not to a matching email", () => {
     // The reason the card exists rather than the sign-in page adopting an
     // account on a shared address (ADR 051).
     render(<AccountView {...user} />);
 
-    expect(
-      screen.getByText(/links it to the session you are in/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/links it to this account/i)).toBeInTheDocument();
   });
 });

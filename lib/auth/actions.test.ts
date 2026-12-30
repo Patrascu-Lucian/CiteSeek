@@ -20,6 +20,7 @@ vi.mock("next/headers", () => ({
 vi.mock("next/navigation", () => ({ redirect }));
 
 import { linkProviderAction } from "./actions";
+import { linkState } from "./link-state";
 
 const signedIn = { type: "user", id: "u1", name: null, email: null };
 
@@ -34,7 +35,7 @@ describe("linkProviderAction", () => {
   it("refuses a provider that is not configured", async () => {
     // A server action is a public endpoint, so the bound argument is not the
     // only value this can be called with.
-    await expect(linkProviderAction("evil")).rejects.toThrow(
+    await expect(linkProviderAction("evil", "u1")).rejects.toThrow(
       /unknown sign-in provider/i,
     );
 
@@ -44,7 +45,7 @@ describe("linkProviderAction", () => {
   it("checks the provider before it looks up a session", async () => {
     // The assertion the name promises. Reordered guards would leave the throw
     // identical and this the only thing that noticed.
-    await expect(linkProviderAction("facebook")).rejects.toThrow(
+    await expect(linkProviderAction("facebook", "u1")).rejects.toThrow(
       /unknown sign-in provider/i,
     );
 
@@ -55,26 +56,53 @@ describe("linkProviderAction", () => {
     // Revoking a session is supported, so this is reachable without forgery.
     getActor.mockResolvedValue(null);
 
-    await expect(linkProviderAction("google")).rejects.toThrow(/NEXT_REDIRECT/);
+    await expect(linkProviderAction("google", "u1")).rejects.toThrow(
+      /NEXT_REDIRECT/,
+    );
 
-    expect(redirect).toHaveBeenCalledWith("/sign-in?callbackUrl=/account");
+    expect(redirect).toHaveBeenCalledWith(
+      "/sign-in?error=SessionChanged&callbackUrl=/account",
+    );
     expect(signIn).not.toHaveBeenCalled();
   });
 
   it("does the same for a guest, who has no account to link to", async () => {
     getActor.mockResolvedValue({ type: "guest", id: "g1" });
 
-    await expect(linkProviderAction("google")).rejects.toThrow(/NEXT_REDIRECT/);
+    await expect(linkProviderAction("google", "u1")).rejects.toThrow(
+      /NEXT_REDIRECT/,
+    );
 
-    expect(redirect).toHaveBeenCalledWith("/sign-in?callbackUrl=/account");
+    expect(redirect).toHaveBeenCalledWith(
+      "/sign-in?error=SessionChanged&callbackUrl=/account",
+    );
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it("does not leave for the provider from a page older than the session", async () => {
+    await expect(linkProviderAction("google", "u0")).rejects.toThrow(
+      /NEXT_REDIRECT/,
+    );
+
+    expect(redirect).toHaveBeenCalledWith(
+      "/sign-in?error=SessionChanged&callbackUrl=/account",
+    );
     expect(signIn).not.toHaveBeenCalled();
   });
 
   it("returns the reader to the account page, not the workspace", async () => {
     // `/w` would drop them somewhere that says nothing about what just
     // happened to the thing they were changing.
-    await linkProviderAction("google");
+    await linkProviderAction("google", "u1");
 
-    expect(signIn).toHaveBeenCalledWith("google", { redirectTo: "/account" });
+    expect(signIn).toHaveBeenCalledWith(
+      "google",
+      { redirectTo: "/account" },
+      { state: linkState("u1") },
+    );
+  });
+
+  it("does not show the provider the account's id", () => {
+    expect(linkState("u1")).not.toContain("u1");
   });
 });
