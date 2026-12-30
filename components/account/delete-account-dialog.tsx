@@ -22,7 +22,7 @@ import {
 
 const CONFIRMATION_WORD = "delete";
 
-export function DeleteAccountDialog() {
+export function DeleteAccountDialog({ accountId }: { accountId: string }) {
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -34,9 +34,9 @@ export function DeleteAccountDialog() {
     setIsDeleting(true);
     setError(null);
 
-    const response = await fetch("/api/account", { method: "DELETE" }).catch(
-      () => null,
-    );
+    const response = await fetch(`/api/account/${accountId}`, {
+      method: "DELETE",
+    }).catch(() => null);
 
     if (response?.ok) {
       // The session is already gone server-side; a full navigation clears any

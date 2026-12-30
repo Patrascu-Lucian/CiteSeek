@@ -24,6 +24,7 @@ describe("the account skeleton", () => {
       cardsIn(
         <AccountView
           kind="user"
+          accountId="ada"
           name="Ada Lovelace"
           email="ada@example.com"
           providers={["GitHub"]}

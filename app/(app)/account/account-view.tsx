@@ -28,6 +28,7 @@ export type AccountViewProps =
   | { kind: "guest" }
   | {
       kind: "user";
+      accountId: string;
       name: string | null;
       email: string | null;
       /** Already resolved — this component does no lookups. `readonly` so a caller
@@ -81,6 +82,7 @@ function GuestNotice() {
 }
 
 function UserAccount({
+  accountId,
   name,
   email,
   providers,
@@ -152,7 +154,9 @@ function UserAccount({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <DeleteAccountDialog />
+          {/* Keyed, or a dialog that is open when the page turns into another
+              account's would go on to delete that one. */}
+          <DeleteAccountDialog key={accountId} accountId={accountId} />
         </CardContent>
       </Card>
     </>

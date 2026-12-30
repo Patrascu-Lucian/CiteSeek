@@ -4388,6 +4388,19 @@ delete in the first. The second account is gone, and the one on the page is stil
 two accounts in one browser, but nothing brings the lost one back. The page should send the account
 it was made for, and the route refuse any other.
 
+↳ **Done, 30 December 2026:** the path names the account, as other routes' paths name what they
+change, and the route refuses any but the one signed in.
+
+**"Add Google" adds it to whoever is signed in, not whoever the page shows** (found 30 December
+2026, by the review of that fix; read in the code, not run). The same two tabs, and the second
+account gets the sign-in method that was meant for the first. Nothing unlinks a provider, so the way
+back is to delete that account.
+`linkProviderAction` should be sent the account too, and return to `/account` for any other.
+"Continue with Google" does it as well, if somebody has signed in from another tab since the sign-in
+page was opened: a Google account that CiteSeek does not know is added to theirs. That action should
+look for a session first. Neither check covers the time spent on Google's own page, because Auth.js
+adds the method to whoever is signed in when the provider answers.
+
 **A database that cannot be reached reads as being signed out** (found 30 December 2026, by the same
 review). Auth.js logs the failed session query and answers with no session, so `getActor()` returns
 null, and the account page sends its reader to sign in instead of saying that something is wrong. A

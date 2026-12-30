@@ -16,14 +16,14 @@ async function deleteAccount(answer: () => Promise<Response>) {
   const fetch = vi.fn(answer);
   vi.stubGlobal("fetch", fetch);
 
-  render(<DeleteAccountDialog />);
+  render(<DeleteAccountDialog accountId="ada" />);
   await userEvent.click(screen.getByRole("button", { name: "Delete account" }));
+  const confirm = screen.getByRole("button", { name: "Delete my account" });
+  expect(confirm).toBeDisabled();
   await userEvent.type(screen.getByRole("textbox"), "delete");
-  await userEvent.click(
-    screen.getByRole("button", { name: "Delete my account" }),
-  );
+  await userEvent.click(confirm);
 
-  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/account", {
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/account/ada", {
     method: "DELETE",
   });
 }
