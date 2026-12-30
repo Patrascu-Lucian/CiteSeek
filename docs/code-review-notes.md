@@ -5375,3 +5375,23 @@ four, failing on the code-point version.
 - **Lesson**: **advice in an error message is a claim, and can be tested like one.** Follow it in
   every case that leads to the message. If two outcomes end on the same screen, it is not the words
   that need fixing.
+
+## The page showed one account and deleted another, 30 December 2026
+
+- **Issue**: the route deleted whoever was signed in, and nothing in the request said which account
+  the page had shown. Open the page with one account, sign in to another in a second tab, and delete
+  in the first: the second account was gone, though nobody had typed "delete" about that one. No test
+  of the deletion let the session change under an open page. The review of the dialog's messages
+  found it.
+
+- **Fix**: the path names the account, and the route refuses any but the one signed in. The answer is
+  the same whether another account has that id or not. My first version still left a way through. A
+  theme button, or a link to the page itself, draws the page again in place, for whoever is signed in
+  by now. A dialog that was already open took over the new id, and went on to delete that account. A
+  second review saw it by reading, and it happened in a browser too. The dialog now belongs to one
+  account, and closes when the page turns into another's. The buttons that add a sign-in method have
+  the same fault, and are in the backlog.
+
+- **Lesson**: **a session says who is asking, not what they were looking at.** All tabs share one
+  cookie, so a page can be older than the session behind it. A request that changes something names
+  what the reader confirmed, and the server compares.

@@ -13,7 +13,12 @@ export const runtime = "nodejs";
  * rejected rather than quietly succeeding: nothing about one is written, so 204
  * would imply a deletion.
  */
-export async function DELETE() {
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ accountId: string }> },
+) {
+  const { accountId } = await params;
+
   const actor = await getActor();
 
   if (actor?.type !== "user") {
@@ -23,6 +28,17 @@ export async function DELETE() {
           "You seem to be signed out. If an earlier try already deleted your account, signing in again would create a new one.",
       },
       { status: 401 },
+    );
+  }
+
+  // The page can be older than the session.
+  if (actor.id !== accountId) {
+    return NextResponse.json(
+      {
+        error:
+          "You are signed in to another account now, so this did nothing. Reload the page to see which one.",
+      },
+      { status: 409 },
     );
   }
 

@@ -28,6 +28,7 @@ export default async function AccountPage() {
   return (
     <AccountView
       kind="user"
+      accountId={actor.id}
       name={actor.name}
       email={actor.email}
       providers={methods.map((method) => providerLabel(method.provider))}

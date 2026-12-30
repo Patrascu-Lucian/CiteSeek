@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { AccountView } from "./account-view";
@@ -15,6 +16,7 @@ vi.mock("@/lib/auth/actions", () => ({
 
 const user = {
   kind: "user",
+  accountId: "ada",
   name: "Ada Lovelace",
   email: "ada@example.com",
   providers: ["GitHub"],
@@ -36,6 +38,7 @@ describe("AccountView — a signed-in user", () => {
     render(
       <AccountView
         kind="user"
+        accountId="ada"
         name={null}
         email={null}
         providers={[]}
@@ -55,6 +58,20 @@ describe("AccountView — a signed-in user", () => {
     expect(
       screen.getByRole("button", { name: /delete (your )?account/i }),
     ).toBeInTheDocument();
+  });
+
+  it("closes an open deletion when the page turns into another account's", async () => {
+    // A theme button or a link to this page draws it again in place, with
+    // whoever is signed in by now.
+    const { rerender } = render(<AccountView {...user} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Delete account" }),
+    );
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    rerender(<AccountView {...user} accountId="grace" />);
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("explains what deletion destroys before it is triggered", () => {
@@ -104,8 +121,8 @@ describe("AccountView — a guest", () => {
 
   it("offers no deletion control at all", () => {
     // Not a disabled button: there is no account, so an affordance that looks
-    // like it might work is worse than its absence. `DELETE /api/account`
-    // refuses a guest for the same reason.
+    // like it might work is worse than its absence. The route refuses a guest for
+    // the same reason.
     render(<AccountView kind="guest" />);
 
     expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
