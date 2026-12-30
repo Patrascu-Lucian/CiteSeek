@@ -474,6 +474,70 @@ describe("MessageList — a question the server has not written down yet", () =>
   });
 });
 
+describe("MessageList — editing while an answer is on its way", () => {
+  const asked = [
+    userMessage("When am I paid?"),
+    assistantMessage("Within 30 days.", null),
+    { ...userMessage("And equipment?"), id: "m3" },
+  ];
+
+  const list = (props: Partial<React.ComponentProps<typeof MessageList>>) => (
+    <MessageList
+      messages={asked}
+      onSelectSource={vi.fn()}
+      selectedChunkId={null}
+      uploadHref={null}
+      documents={[]}
+      canUpload={false}
+      signedIn
+      isDemo={false}
+      onAsk={vi.fn()}
+      onDeleteTurn={vi.fn()}
+      onEditQuestion={vi.fn()}
+      {...props}
+    />
+  );
+
+  it.each([
+    ["before its first word", { pending: true }],
+    [
+      "while it is written",
+      {
+        messages: [...asked, { ...assistantMessage("Also", null), id: "m4" }],
+        streaming: true,
+      },
+    ],
+  ])("lets an earlier exchange be deleted but not edited, %s", (_, state) => {
+    render(list(state));
+
+    expect(
+      screen.getByRole("button", { name: /^Delete .*“When am I paid/ }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: /^Edit .*“When am I paid/ }),
+    ).toBeDisabled();
+  });
+
+  it("holds an edit that was already open, and sends it once the answer is in", async () => {
+    const edit = { editingId: "m1", onEditQuestion: vi.fn() };
+    const { rerender } = render(list({ ...edit, pending: true }));
+    const field = screen.getByRole("textbox", { name: "Edit your question" });
+
+    await userEvent.type(field, " Exactly?{Enter}");
+    rerender(list({ ...edit, streaming: true }));
+    await userEvent.type(field, "{Enter}");
+    expect(edit.onEditQuestion).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Ask again" })).toBeDisabled();
+
+    rerender(list(edit));
+    await userEvent.type(field, "{Enter}");
+    expect(edit.onEditQuestion).toHaveBeenCalledExactlyOnceWith(
+      "m1",
+      "When am I paid? Exactly?",
+    );
+  });
+});
+
 describe("MessageList — naming a turn's controls", () => {
   it("names Edit with the same shortened question as Delete", () => {
     const question = `${"How much annual leave do employees receive ".repeat(2)}\nin their first year?`;
