@@ -13,15 +13,6 @@ vi.mock("@/lib/auth/actions", () => ({
   linkProviderAction: vi.fn(),
 }));
 
-/**
- * `DeleteAccountDialog` calls `useRouter`, which needs a router jsdom has no
- * way to provide. Same stub shape as `upload-dropzone.test.tsx` — this suite
- * asserts the dialog is *offered*, not what happens after it succeeds.
- */
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
-}));
-
 const user = {
   kind: "user",
   name: "Ada Lovelace",

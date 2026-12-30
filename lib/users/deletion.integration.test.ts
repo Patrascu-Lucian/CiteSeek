@@ -1,8 +1,15 @@
+import { randomUUID } from "node:crypto";
+
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createChatUnless, getOrCreateChat } from "@/lib/chats/queries";
-import { usageEvents, users, verificationTokens } from "@/lib/db/schema";
+import {
+  sessions,
+  usageEvents,
+  users,
+  verificationTokens,
+} from "@/lib/db/schema";
 import {
   PG_ERROR,
   cleanupTestRows,
@@ -63,6 +70,22 @@ describe("deleteUserAccount", () => {
     expect(remaining).toEqual([]);
     expect(
       await db.select({ id: users.id }).from(users).where(eq(users.id, userId)),
+    ).toEqual([]);
+  });
+
+  it("ends its sessions on every device", async () => {
+    // The route clears the cookie only after this, and only of one browser.
+    const { id: userId } = await createTestUser(db);
+    const expires = new Date(Date.now() + 60_000);
+    await db.insert(sessions).values([
+      { sessionToken: randomUUID(), userId, expires },
+      { sessionToken: randomUUID(), userId, expires },
+    ]);
+
+    expect(await deleteUserAccount(userId)).toBe(true);
+
+    expect(
+      await db.select().from(sessions).where(eq(sessions.userId, userId)),
     ).toEqual([]);
   });
 
